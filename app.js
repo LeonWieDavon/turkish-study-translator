@@ -14,6 +14,20 @@
   const { STORAGE_KEYS, DEFAULT_MODEL, CORE_DICT_URL } = Sync;
 
   let CORE_DICT = {};
+  let currentMode = "tr-de";
+
+  const SAMPLE_SETS = {
+    "tr-de": [
+      { label: "Arkadaşlarım...", text: "Arkadaşlarım yarın eve geliyorlar." },
+      { label: "Teyzem...", text: "Teyzem okuldan kitap aldı." },
+      { label: "Seni çok seviyorum", text: "Seni çok seviyorum." }
+    ],
+    "de-tr": [
+      { label: "Ich vermisse dich...", text: "Ich vermisse dich sehr." },
+      { label: "Wann kommst du...", text: "Wann kommst du nach Hause?" },
+      { label: "Kein Problem...", text: "Das macht nichts, kein Problem." }
+    ]
+  };
 
   const GRAMMAR_CATEGORY_LABELS = {
     konjugation: "Konjugation",
@@ -177,10 +191,12 @@
       renderVocab();
       renderSuffixes();
       renderGrammar();
+      renderPhrases();
       const wCount = Object.keys(Sync.loadLearnedDict()).length;
       const tCount = Object.keys(Sync.loadTypoMap()).length;
       const sCount = Object.keys(Sync.loadLearnedSuffixes()).length;
-      status.textContent = `Sync OK (${wCount} Wörter · ${tCount} Typos · ${sCount} Suffixe).`;
+      const pCount = Sync.loadSavedPhrases().length;
+      status.textContent = `Sync OK (${wCount} Wörter · ${pCount} Sätze · ${tCount} Typos · ${sCount} Suffixe).`;
     } catch (err) {
       status.textContent = "Sync-Fehler: " + (err?.message || String(err));
     }
@@ -199,10 +215,12 @@
       renderVocab();
       renderSuffixes();
       renderGrammar();
+      renderPhrases();
       const wCount = Object.keys(Sync.loadLearnedDict()).length;
       const tCount = Object.keys(Sync.loadTypoMap()).length;
       const sCount = Object.keys(Sync.loadLearnedSuffixes()).length;
-      status.textContent = `Gist übernommen (${wCount} Wörter · ${tCount} Typos · ${sCount} Suffixe).`;
+      const pCount = Sync.loadSavedPhrases().length;
+      status.textContent = `Gist übernommen (${wCount} Wörter · ${pCount} Sätze · ${tCount} Typos · ${sCount} Suffixe).`;
     } catch (err) {
       status.textContent = "Pull-Fehler: " + (err?.message || String(err));
     }
@@ -237,6 +255,7 @@
         renderVocab();
         renderSuffixes();
         renderGrammar();
+        renderPhrases();
         document.getElementById("statusMsg").textContent = "Backup importiert.";
       } catch {
         document.getElementById("statusMsg").textContent =
@@ -423,6 +442,154 @@
       .join("");
   }
 
+  function renderPhrases() {
+    const list = Sync.loadSavedPhrases();
+    const summaryEl = document.getElementById("phrasesSummary");
+    if (summaryEl) {
+      summaryEl.textContent = `Gespeicherte Sätze DE → TR (${list.length})`;
+    }
+
+    const query = (document.getElementById("phraseSearch")?.value || "")
+      .trim()
+      .toLocaleLowerCase("de-DE");
+
+    const filtered = list.filter(item => {
+      if (!query) return true;
+      return (
+        (item.de || "").toLocaleLowerCase("de-DE").includes(query) ||
+        (item.tr || "").toLocaleLowerCase("tr-TR").includes(query) ||
+        (item.note || "").toLocaleLowerCase("de-DE").includes(query)
+      );
+    });
+
+    const listEl = document.getElementById("phrasesList");
+    if (!listEl) return;
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-msg">${
+        list.length
+          ? "Keine gespeicherten Sätze für diese Suche gefunden."
+          : "Noch keine DE → TR Sätze gespeichert. Wechsle oben auf „Deutsch → Türkisch“."
+      }</div>`;
+      return;
+    }
+
+    listEl.innerHTML = "";
+    filtered.forEach(item => {
+      const row = document.createElement("div");
+      row.className = "phrase-item";
+
+      const content = document.createElement("div");
+      content.className = "phrase-content";
+      content.innerHTML = `
+        <div class="phrase-tr">${escapeHtml(item.tr)}</div>
+        <div class="phrase-de">${escapeHtml(item.de)}</div>
+        ${item.note ? `<div class="phrase-note">${escapeHtml(item.note)}</div>` : ""}
+      `;
+      content.addEventListener("click", () => {
+        setMode("de-tr");
+        document.getElementById("inputText").value = item.de;
+        renderResult({
+          translation: item.tr,
+          note: item.note || "",
+          words: item.words || [],
+          mode: "de-tr"
+        });
+        document.getElementById("statusMsg").textContent =
+          "Gespeicherter Satz geladen (0 API-Calls).";
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "phrase-del";
+      delBtn.title = "Satz löschen";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", e => {
+        e.stopPropagation();
+        Sync.deleteSavedPhrase(item.de);
+        renderPhrases();
+        Sync.pushAllToGist().catch(() => {});
+        document.getElementById("statusMsg").textContent = `Satz gelöscht & synchronisiert.`;
+      });
+
+      row.appendChild(content);
+      row.appendChild(delBtn);
+      listEl.appendChild(row);
+    });
+  }
+
+  function setMode(mode) {
+    currentMode = mode === "de-tr" ? "de-tr" : "tr-de";
+    const isDeTr = currentMode === "de-tr";
+
+    document.getElementById("modeTrDeBtn").classList.toggle("active", !isDeTr);
+    document.getElementById("modeDeTrBtn").classList.toggle("active", isDeTr);
+
+    document.getElementById("inputLabel").textContent = isDeTr
+      ? "Deutscher Satz (Enter = natürlich ins Türkische übersetzen, Shift+Enter = neue Zeile)"
+      : "Türkischer Satz (Enter = suchen, Shift+Enter = neue Zeile)";
+
+    document.getElementById("inputText").placeholder = isDeTr
+      ? "z. B. Ich vermisse dich sehr."
+      : "z. B. Teyzem yarın eve geliyor.";
+
+    document.getElementById("analyzeBtn").textContent = isDeTr
+      ? "Auf Türkisch formulieren & speichern"
+      : "Übersetzen & Zerlegen";
+
+    const sampleWrap = document.getElementById("sampleButtons");
+    sampleWrap.innerHTML = "";
+    SAMPLE_SETS[currentMode].forEach(s => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sample";
+      btn.textContent = s.label;
+      btn.addEventListener("click", () => {
+        document.getElementById("inputText").value = s.text;
+        analyze();
+      });
+      sampleWrap.appendChild(btn);
+    });
+  }
+
+  async function translateDeToTrWithGemini(sentence, apiKey, model) {
+    const prompt = `Übersetze diesen deutschen Satz in absolut natürliches, alltagstaugliches Muttersprachler-Türkisch (keine steife Wort-für-Wort-Übersetzung): "${sentence}".
+Zerlege anschließend den erzeugten türkischen Satz Wort für Wort inklusive Stamm und Suffixen für einen Deutschlernenden.
+Gib in "note" optional einen kurzen deutschen Hinweis (1 Satz), falls Muttersprachler eine besondere Wendung nutzen oder es eine höflichere/lockerere Variante gibt.
+Antworte NUR als gültiges JSON ohne Markdown:
+{
+  "translation": "natürlicher türkischer Satz",
+  "note": "kurzer Hinweis zur muttersprachlichen Formulierung (oder leer)",
+  "words": [
+    {
+      "word": "türkisches Wort",
+      "root": "Wortstamm",
+      "rootMeaning": "deutsche Grundbedeutung",
+      "meaning": "Bedeutung im Satzkontext",
+      "suffixes": [{"text": "-di", "role": "Vergangenheit"}]
+    }
+  ]
+}`;
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      }
+    );
+    if (!res.ok) throw new Error("API-Fehler: " + res.status);
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    const parsed = JSON.parse(text);
+    parsed.words = (parsed.words || []).map(w => ({ ...w, confident: true }));
+    parsed.mode = "de-tr";
+    return parsed;
+  }
+
   async function analyzeWithGemini(sentence, apiKey, model) {
     const prompt = `Analysiere diesen türkischen Satz für einen Deutschlernenden: "${sentence}".
 Prüfe für jedes Wort streng:
@@ -481,6 +648,44 @@ Antworte NUR als gültiges JSON ohne Markdown:
     const forceAi = localStorage.getItem(STORAGE_KEYS.forceAi) === "1";
 
     try {
+      if (currentMode === "de-tr") {
+        const existing = Sync.findSavedPhrase(sentence);
+        let result;
+
+        if (existing && !forceAi) {
+          result = {
+            translation: existing.tr,
+            note: existing.note || "",
+            words: existing.words || [],
+            mode: "de-tr"
+          };
+          status.textContent = "Aus gespeicherten Sätzen geladen (0 API-Calls).";
+        } else if (apiKey) {
+          status.textContent = `Übersetze ins natürliche Türkisch mit ${model}...`;
+          result = await translateDeToTrWithGemini(sentence, apiKey, model);
+          Sync.upsertSavedPhrase({
+            de: sentence,
+            tr: result.translation || "",
+            note: result.note || "",
+            words: result.words || []
+          });
+          Sync.saveLearnedWords(result.words);
+          Sync.recordLearnedSuffixes(result.words);
+          renderVocab();
+          renderPhrases();
+          Sync.pushAllToGist().catch(() => {});
+          status.textContent = "Übersetzt, in Sätzen gespeichert & mit Gist synchronisiert.";
+        } else {
+          status.textContent = "Für Deutsch → Türkisch wird ein Gemini API-Key benötigt (noch nicht gespeichert).";
+          return;
+        }
+
+        renderResult(result);
+        renderSuffixes();
+        renderGrammar();
+        return;
+      }
+
       const offline = Parser.analyzeOfflineSentence(sentence, {
         coreDict: CORE_DICT,
         learnedDict: Sync.loadLearnedDict(),
@@ -574,7 +779,21 @@ Antworte NUR als gültiges JSON ohne Markdown:
 
   function renderResult(data) {
     document.getElementById("resultArea").style.display = "block";
+    document.getElementById("translationLabel").textContent =
+      data.mode === "de-tr"
+        ? "Natürliches Türkisch (Muttersprachler-Formulierung)"
+        : "Sinngemäße Übersetzung (Deutsch)";
     document.getElementById("fullTranslation").textContent = data.translation || "";
+
+    const noteEl = document.getElementById("translationNote");
+    if (data.note) {
+      noteEl.textContent = data.note;
+      noteEl.style.display = "block";
+    } else {
+      noteEl.textContent = "";
+      noteEl.style.display = "none";
+    }
+
     const grid = document.getElementById("wordsGrid");
     grid.innerHTML = "";
 
@@ -668,6 +887,21 @@ Antworte NUR als gültiges JSON ohne Markdown:
     document.getElementById("suffixSearch").addEventListener("input", renderSuffixes);
     document.getElementById("grammarCategory").addEventListener("change", renderGrammar);
     document.getElementById("grammarSearch").addEventListener("input", renderGrammar);
+    document.getElementById("phraseSearch").addEventListener("input", renderPhrases);
+
+    document.getElementById("modeTrDeBtn").addEventListener("click", () => setMode("tr-de"));
+    document.getElementById("modeDeTrBtn").addEventListener("click", () => setMode("de-tr"));
+
+    document.getElementById("copyTranslationBtn").addEventListener("click", async () => {
+      const text = document.getElementById("fullTranslation").textContent || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        document.getElementById("statusMsg").textContent = "Übersetzung in die Zwischenablage kopiert.";
+      } catch {
+        document.getElementById("statusMsg").textContent = "Kopieren nicht möglich (Browser-Berechtigung).";
+      }
+    });
 
     // Tabs im linken Dropdown (Suffixe / Grammatik)
     document.querySelectorAll(".side-tab[data-side-tab]").forEach(tabBtn => {
@@ -678,13 +912,6 @@ Antworte NUR als gültiges JSON ohne Markdown:
         });
         document.getElementById("suffixesTab").style.display = target === "suffixes" ? "block" : "none";
         document.getElementById("grammarTab").style.display = target === "grammar" ? "block" : "none";
-      });
-    });
-
-    document.querySelectorAll("button.sample[data-sample]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.getElementById("inputText").value = btn.getAttribute("data-sample") || "";
-        analyze();
       });
     });
 
@@ -714,10 +941,12 @@ Antworte NUR als gültiges JSON ohne Markdown:
       if (g) document.getElementById("gistId").value = g;
       if (t) document.getElementById("ghToken").value = t;
 
+      setMode("tr-de");
       updateKeyStatus();
       renderVocab();
       renderSuffixes();
       renderGrammar();
+      renderPhrases();
 
       await loadCoreDict();
       await Sync.pullAllFromGist({ overwriteLocal: false })
@@ -726,6 +955,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
             renderVocab();
             renderSuffixes();
             renderGrammar();
+            renderPhrases();
           }
         })
         .catch(err => {

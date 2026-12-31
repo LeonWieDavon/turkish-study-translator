@@ -13,7 +13,8 @@
   const GIST_FILES = {
     learned: "learned-words.json",
     typos: "typo-map.json",
-    suffixes: "learned-suffixes.json"
+    suffixes: "learned-suffixes.json",
+    phrases: "saved-phrases.json"
   };
 
   const STORAGE_KEYS = {
@@ -21,6 +22,7 @@
     learnedDict: "wortblick_tr_learned_dict_v1",
     typoMap: "wortblick_tr_typo_map_v1",
     learnedSuffixes: "wortblick_tr_learned_suffixes_v1",
+    savedPhrases: "wortblick_tr_saved_phrases_v1",
     apiKey: "wortblick_tr_apikey",
     model: "wortblick_tr_model",
     forceAi: "wortblick_tr_force_ai",
@@ -50,6 +52,45 @@
   function loadLearnedDict() { return loadJson(STORAGE_KEYS.learnedDict, {}); }
   function loadTypoMap() { return loadJson(STORAGE_KEYS.typoMap, {}); }
   function loadLearnedSuffixes() { return loadJson(STORAGE_KEYS.learnedSuffixes, {}); }
+  function loadSavedPhrases() {
+    const raw = loadJson(STORAGE_KEYS.savedPhrases, []);
+    return Array.isArray(raw) ? raw : [];
+  }
+  function saveSavedPhrases(list) {
+    saveJson(STORAGE_KEYS.savedPhrases, Array.isArray(list) ? list : []);
+  }
+
+  function normalizePhraseKey(deText) {
+    return (deText || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("de-DE");
+  }
+
+  function findSavedPhrase(deText) {
+    const key = normalizePhraseKey(deText);
+    if (!key) return null;
+    return loadSavedPhrases().find(p => normalizePhraseKey(p.de) === key) || null;
+  }
+
+  function upsertSavedPhrase(entry) {
+    if (!entry || !entry.de || !entry.tr) return;
+    const key = normalizePhraseKey(entry.de);
+    const list = loadSavedPhrases().filter(p => normalizePhraseKey(p.de) !== key);
+    const item = {
+      de: entry.de.trim(),
+      tr: entry.tr.trim(),
+      note: (entry.note || "").trim(),
+      words: Array.isArray(entry.words) ? entry.words : [],
+      savedAt: entry.savedAt || new Date().toISOString()
+    };
+    list.unshift(item);
+    saveSavedPhrases(list);
+    return item;
+  }
+
+  function deleteSavedPhrase(deText) {
+    const key = normalizePhraseKey(deText);
+    const list = loadSavedPhrases().filter(p => normalizePhraseKey(p.de) !== key);
+    saveSavedPhrases(list);
+  }
 
   function cleanKey(str) {
     return (str || "")
@@ -112,14 +153,36 @@
     };
   }
 
-  function parseGistJson(data, filename) {
+  function parseGistJson(data, filename, fallback = {}) {
     const raw = data?.files?.[filename]?.content;
-    if (!raw) return {};
+    if (!raw) return fallback;
     try {
       return JSON.parse(raw);
     } catch {
-      return {};
+      return fallback;
     }
+  }
+
+  function mergePhraseLists(localList, remoteList, overwriteLocal = false) {
+    const remoteArr = Array.isArray(remoteList) ? remoteList : [];
+    if (overwriteLocal) return [...remoteArr];
+
+    const localArr = Array.isArray(localList) ? localList : [];
+    const byKey = new Map();
+    for (const item of localArr) {
+      if (item && item.de && item.tr) {
+        byKey.set(normalizePhraseKey(item.de), item);
+      }
+    }
+    // Gist-Priorität: Remote-Einträge überschreiben gleichnamige lokale Sätze
+    for (const item of remoteArr) {
+      if (item && item.de && item.tr) {
+        byKey.set(normalizePhraseKey(item.de), item);
+      }
+    }
+    return Array.from(byKey.values()).sort((a, b) =>
+      String(b.savedAt || "").localeCompare(String(a.savedAt || ""))
+    );
   }
 
   /**
@@ -133,7 +196,8 @@
       return {
         learned: { ...(remoteData.learned || {}) },
         typos: { ...(remoteData.typos || {}) },
-        suffixes: { ...(remoteData.suffixes || {}) }
+        suffixes: { ...(remoteData.suffixes || {}) },
+        phrases: mergePhraseLists([], remoteData.phrases, true)
       };
     }
 
@@ -157,7 +221,8 @@
     return {
       learned: mergedLearned,
       typos: mergedTypos,
-      suffixes: mergedSuffixes
+      suffixes: mergedSuffixes,
+      phrases: mergePhraseLists(localData.phrases, remoteData.phrases, false)
     };
   }
 
@@ -173,21 +238,24 @@
     const data = await res.json();
 
     const remoteData = {
-      learned: parseGistJson(data, GIST_FILES.learned),
-      typos: parseGistJson(data, GIST_FILES.typos),
-      suffixes: parseGistJson(data, GIST_FILES.suffixes)
+      learned: parseGistJson(data, GIST_FILES.learned, {}),
+      typos: parseGistJson(data, GIST_FILES.typos, {}),
+      suffixes: parseGistJson(data, GIST_FILES.suffixes, {}),
+      phrases: parseGistJson(data, GIST_FILES.phrases, [])
     };
 
     const localData = {
       learned: loadLearnedDict(),
       typos: loadTypoMap(),
-      suffixes: loadLearnedSuffixes()
+      suffixes: loadLearnedSuffixes(),
+      phrases: loadSavedPhrases()
     };
 
     const merged = mergeGistData(localData, remoteData, overwriteLocal);
     saveJson(STORAGE_KEYS.learnedDict, merged.learned);
     saveJson(STORAGE_KEYS.typoMap, merged.typos);
     saveJson(STORAGE_KEYS.learnedSuffixes, merged.suffixes);
+    saveSavedPhrases(merged.phrases);
     return true;
   }
 
@@ -206,7 +274,8 @@
         files: {
           [GIST_FILES.learned]: { content: JSON.stringify(loadLearnedDict(), null, 2) },
           [GIST_FILES.typos]: { content: JSON.stringify(loadTypoMap(), null, 2) },
-          [GIST_FILES.suffixes]: { content: JSON.stringify(loadLearnedSuffixes(), null, 2) }
+          [GIST_FILES.suffixes]: { content: JSON.stringify(loadLearnedSuffixes(), null, 2) },
+          [GIST_FILES.phrases]: { content: JSON.stringify(loadSavedPhrases(), null, 2) }
         }
       })
     });
@@ -219,7 +288,8 @@
       cache: loadCache(),
       learnedDict: loadLearnedDict(),
       typoMap: loadTypoMap(),
-      learnedSuffixes: loadLearnedSuffixes()
+      learnedSuffixes: loadLearnedSuffixes(),
+      savedPhrases: loadSavedPhrases()
     };
   }
 
@@ -231,6 +301,7 @@
     if (parsed.learnedDict) saveJson(STORAGE_KEYS.learnedDict, { ...loadLearnedDict(), ...parsed.learnedDict });
     if (parsed.typoMap) saveJson(STORAGE_KEYS.typoMap, { ...loadTypoMap(), ...parsed.typoMap });
     if (parsed.learnedSuffixes) saveJson(STORAGE_KEYS.learnedSuffixes, { ...loadLearnedSuffixes(), ...parsed.learnedSuffixes });
+    if (parsed.savedPhrases) saveSavedPhrases(mergePhraseLists(loadSavedPhrases(), parsed.savedPhrases, false));
   }
 
   const api = {
@@ -246,11 +317,17 @@
     loadLearnedDict,
     loadTypoMap,
     loadLearnedSuffixes,
+    loadSavedPhrases,
+    saveSavedPhrases,
+    findSavedPhrase,
+    upsertSavedPhrase,
+    deleteSavedPhrase,
     saveTypoMapping,
     recordLearnedSuffixes,
     saveLearnedWords,
     getGistConfig,
     parseGistJson,
+    mergePhraseLists,
     mergeGistData,
     pullAllFromGist,
     pushAllToGist,
