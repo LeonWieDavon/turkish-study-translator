@@ -15,6 +15,39 @@
 
   let CORE_DICT = {};
 
+  const CORE_GRAMMAR_RULES = [
+    {
+      title: "Große Vokalharmonie (2-fach: a / e)",
+      desc: "Nach Hinterzungenvokal (a, ı, o, u) folgt a; nach Vorderzungenvokal (e, i, ö, ü) folgt e.",
+      example: "arkadaş → arkadaşlar · ev → evler"
+    },
+    {
+      title: "Kleine Vokalharmonie (4-fach: ı / i / u / ü)",
+      desc: "a/ı → ı · e/i → i · o/u → u · ö/ü → ü (z. B. Possessiv, Akkusativ, Vergangenheit).",
+      example: "arkadaşım · evim · okulum · gözüm"
+    },
+    {
+      title: "Akkusativ vs. Dativ (Kasus)",
+      desc: "Direktes Objekt (z. B. bei sevmek, görmek) steht im Akkusativ (-ı/-i/-u/-ü); Richtung/Empfänger (z. B. gitmek, vermek) im Dativ (-a/-e).",
+      example: "Onu seviyorum (Akk.) · Eve gidiyorum (Dat.)"
+    },
+    {
+      title: "Lokativ & Ablativ (-da/-de · -dan/-den)",
+      desc: "Lokativ = Ort (in/an/bei), Ablativ = Herkunft (aus/von). Nach f, s, t, k, ç, ş, h, p wird d zu t.",
+      example: "evde · okuldan · kitapta"
+    },
+    {
+      title: "Verlaufsform Präsens (-(ı/i/u/ü)yor)",
+      desc: "Bindevokal richtet sich nach 4-facher Harmonie; Personalendungen danach immer mit u/o (-um, -sun, -uz, -lar).",
+      example: "geliyorum · seviyorsun · okuyorlar"
+    },
+    {
+      title: "Possessiv 1. Person Singular (-(ı/i/u/ü)m)",
+      desc: "Nach Konsonant mit Bindevokal (-ım/-im/-um/-üm), nach Vokal nur -m.",
+      example: "arkadaşım · teyzem · babam"
+    }
+  ];
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, "&amp;")
@@ -80,6 +113,8 @@
       await Sync.pullAllFromGist({ overwriteLocal: false });
       await Sync.pushAllToGist();
       renderVocab();
+      renderSuffixes();
+      renderGrammar();
       const wCount = Object.keys(Sync.loadLearnedDict()).length;
       const tCount = Object.keys(Sync.loadTypoMap()).length;
       const sCount = Object.keys(Sync.loadLearnedSuffixes()).length;
@@ -100,6 +135,8 @@
     try {
       await Sync.pullAllFromGist({ overwriteLocal: true });
       renderVocab();
+      renderSuffixes();
+      renderGrammar();
       const wCount = Object.keys(Sync.loadLearnedDict()).length;
       const tCount = Object.keys(Sync.loadTypoMap()).length;
       const sCount = Object.keys(Sync.loadLearnedSuffixes()).length;
@@ -111,6 +148,7 @@
 
   function clearCache() {
     Sync.clearCacheStorage();
+    renderGrammar();
     document.getElementById("statusMsg").textContent =
       "Satz-Cache geleert (gelernte Wörter, Typos & Suffixe bleiben).";
   }
@@ -135,6 +173,8 @@
         const parsed = JSON.parse(reader.result);
         Sync.importPayload(parsed);
         renderVocab();
+        renderSuffixes();
+        renderGrammar();
         document.getElementById("statusMsg").textContent = "Backup importiert.";
       } catch {
         document.getElementById("statusMsg").textContent =
@@ -196,6 +236,115 @@
     `
       )
       .join("");
+  }
+
+  function renderSuffixes() {
+    const store = Sync.loadLearnedSuffixes();
+    const query = (document.getElementById("suffixSearch")?.value || "")
+      .trim()
+      .toLocaleLowerCase("tr-TR");
+
+    const entries = Object.entries(store)
+      .map(([suffix, info]) => ({
+        suffix,
+        role: info?.role || "",
+        count: info?.count || 0,
+        examples: Array.isArray(info?.examples) ? info.examples : []
+      }))
+      .sort((a, b) => b.count - a.count || a.suffix.localeCompare(b.suffix, "tr"));
+
+    const summaryEl = document.getElementById("grammarSummary");
+    if (summaryEl) {
+      summaryEl.textContent = `Suffixe & Grammatik (${entries.length})`;
+    }
+
+    const filtered = entries.filter(item => {
+      if (!query) return true;
+      return (
+        item.suffix.toLocaleLowerCase("tr-TR").includes(query) ||
+        item.role.toLocaleLowerCase("de-DE").includes(query) ||
+        item.examples.some(ex => ex.toLocaleLowerCase("tr-TR").includes(query))
+      );
+    });
+
+    const listEl = document.getElementById("suffixList");
+    if (!listEl) return;
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-msg">${
+        entries.length
+          ? "Keine Suffixe für diese Suche gefunden."
+          : "Noch keine Suffixe gelernt. Analysiere einen Satz, um Suffixe zu sammeln."
+      }</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map(
+        item => `
+      <div class="suffix-item">
+        <div class="suffix-top">
+          <span class="badge suf">${escapeHtml(item.suffix)}</span>
+          <span class="suffix-count">${item.count}×</span>
+        </div>
+        <div class="suffix-role">${escapeHtml(item.role || "Suffix")}</div>
+        ${
+          item.examples.length
+            ? `<div class="suffix-examples">Beispiele: ${escapeHtml(item.examples.join(", "))}</div>`
+            : ""
+        }
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  function renderGrammar() {
+    const listEl = document.getElementById("grammarList");
+    if (!listEl) return;
+
+    // Gesammelte Grammatik-Hinweise aus dem Satz-Cache (z. B. Kasusfehler von der KI)
+    const cache = Sync.loadCache();
+    const seenReasons = new Set();
+    const learnedNotes = [];
+
+    Object.entries(cache).forEach(([sentence, data]) => {
+      (data?.words || []).forEach(w => {
+        if (w.errorReason && !seenReasons.has(w.errorReason)) {
+          seenReasons.add(w.errorReason);
+          const corr = w.suggestions?.[0]?.word;
+          learnedNotes.push({
+            title: corr ? `${w.word} → ${corr}` : (w.word || "Hinweis"),
+            desc: w.errorReason,
+            example: sentence
+          });
+        }
+      });
+    });
+
+    const notesHtml = learnedNotes
+      .map(
+        n => `
+      <div class="grammar-item from-session">
+        <div class="grammar-title">Gelernt: ${escapeHtml(n.title)}</div>
+        <div class="grammar-desc">${escapeHtml(n.desc)}</div>
+        <div class="grammar-example">Satz: ${escapeHtml(n.example)}</div>
+      </div>
+    `
+      )
+      .join("");
+
+    const rulesHtml = CORE_GRAMMAR_RULES.map(
+      r => `
+      <div class="grammar-item">
+        <div class="grammar-title">${escapeHtml(r.title)}</div>
+        <div class="grammar-desc">${escapeHtml(r.desc)}</div>
+        <div class="grammar-example">${escapeHtml(r.example)}</div>
+      </div>
+    `
+    ).join("");
+
+    listEl.innerHTML = notesHtml + rulesHtml;
   }
 
   async function analyzeWithGemini(sentence, apiKey, model) {
@@ -289,6 +438,8 @@ Antworte NUR als gültiges JSON ohne Markdown:
       }
 
       renderResult(result);
+      renderSuffixes();
+      renderGrammar();
     } catch (err) {
       status.textContent = "Fehler: " + err.message;
     } finally {
@@ -438,6 +589,19 @@ Antworte NUR als gültiges JSON ohne Markdown:
     document.getElementById("analyzeBtn").addEventListener("click", analyze);
     document.getElementById("vocabSearch").addEventListener("input", renderVocab);
     document.getElementById("vocabFilter").addEventListener("change", renderVocab);
+    document.getElementById("suffixSearch").addEventListener("input", renderSuffixes);
+
+    // Tabs im linken Dropdown (Suffixe / Grammatik)
+    document.querySelectorAll(".side-tab[data-side-tab]").forEach(tabBtn => {
+      tabBtn.addEventListener("click", () => {
+        const target = tabBtn.getAttribute("data-side-tab");
+        document.querySelectorAll(".side-tab[data-side-tab]").forEach(b => {
+          b.classList.toggle("active", b === tabBtn);
+        });
+        document.getElementById("suffixesTab").style.display = target === "suffixes" ? "block" : "none";
+        document.getElementById("grammarTab").style.display = target === "grammar" ? "block" : "none";
+      });
+    });
 
     document.querySelectorAll("button.sample[data-sample]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -474,11 +638,17 @@ Antworte NUR als gültiges JSON ohne Markdown:
 
       updateKeyStatus();
       renderVocab();
+      renderSuffixes();
+      renderGrammar();
 
       await loadCoreDict();
       await Sync.pullAllFromGist({ overwriteLocal: false })
         .then(pulled => {
-          if (pulled) renderVocab();
+          if (pulled) {
+            renderVocab();
+            renderSuffixes();
+            renderGrammar();
+          }
         })
         .catch(err => {
           status.textContent = "Start-Sync fehlgeschlagen: " + (err?.message || err);
