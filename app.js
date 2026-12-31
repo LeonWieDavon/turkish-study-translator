@@ -21,6 +21,8 @@
   let currentMode = "tr-de";
   let currentRole = null; // "admin" | "guest" | null
   let modeDrafts = { "tr-de": "", "de-tr": "" };
+  const modeResults = { "tr-de": null, "de-tr": null };
+  const modeStatus = { "tr-de": "", "de-tr": "" };
 
   function updateAdminVisibility() {
     const adminEl = document.getElementById("adminControls");
@@ -663,10 +665,26 @@
     });
   }
 
+  function clearResultView() {
+    const area = document.getElementById("resultArea");
+    if (area) area.style.display = "none";
+    const trans = document.getElementById("fullTranslation");
+    if (trans) trans.textContent = "";
+    const noteEl = document.getElementById("translationNote");
+    if (noteEl) {
+      noteEl.textContent = "";
+      noteEl.style.display = "none";
+    }
+    const grid = document.getElementById("wordsGrid");
+    if (grid) grid.innerHTML = "";
+  }
+
   function setMode(mode, options = {}) {
     const inputEl = document.getElementById("inputText");
-    if (!options.skipSaveCurrent && inputEl) {
-      saveDraft(currentMode, inputEl.value);
+    const statusEl = document.getElementById("statusMsg");
+    if (!options.skipSaveCurrent) {
+      if (inputEl) saveDraft(currentMode, inputEl.value);
+      if (statusEl) modeStatus[currentMode] = statusEl.textContent || "";
     }
 
     currentMode = mode === "de-tr" ? "de-tr" : "tr-de";
@@ -689,6 +707,16 @@
         ? "z. B. Ich vermisse dich sehr."
         : "z. B. Teyzem yarın eve geliyor.";
       inputEl.value = modeDrafts[currentMode] || "";
+    }
+
+    if (statusEl) {
+      statusEl.textContent = modeStatus[currentMode] || "";
+    }
+
+    if (modeResults[currentMode]) {
+      renderResult(modeResults[currentMode]);
+    } else {
+      clearResultView();
     }
 
     document.getElementById("analyzeBtn").textContent = isDeTr
@@ -951,6 +979,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
   }
 
   function renderResult(data) {
+    const resultMode = data.mode === "de-tr" ? "de-tr" : "tr-de";
+    modeResults[resultMode] = data;
+
     document.getElementById("resultArea").style.display = "block";
     document.getElementById("translationLabel").textContent =
       data.mode === "de-tr"
