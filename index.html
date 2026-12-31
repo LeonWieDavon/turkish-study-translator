@@ -220,6 +220,39 @@
     .vocab-tag.learned { background: #0f766e; color: #ccfbf1; }
     .vocab-tag.core { background: #1e3a8a; color: #dbeafe; }
     .empty-msg { color: var(--muted); font-size: 0.9rem; padding: 6px 0; }
+    .typo-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(245, 158, 11, 0.18);
+      color: var(--warn);
+      border: 1px solid var(--warn);
+      border-radius: 999px;
+      padding: 2px 8px;
+      margin-bottom: 6px;
+    }
+    .typo-suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 6px;
+    }
+    .typo-btn {
+      background: #0f172a;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .typo-btn:hover {
+      background: var(--accent);
+      color: #082f49;
+    }
   </style>
 </head>
 <body>
@@ -571,26 +604,71 @@
       `).join("");
     }
 
+    function normalizeTrAscii(str) {
+      return (str || "")
+        .toLocaleLowerCase("tr-TR")
+        .replace(/[.,!?;:"'()]/g, "")
+        .replace(/ç/g, "c")
+        .replace(/ğ/g, "g")
+        .replace(/ı/g, "i")
+        .replace(/ö/g, "o")
+        .replace(/ş/g, "s")
+        .replace(/ü/g, "u");
+    }
+    
+    function buildAsciiIndex(dict) {
+      const index = {};
+      for (const key of Object.keys(dict)) {
+        const norm = normalizeTrAscii(key);
+        if (!index[norm]) index[norm] = key;
+      }
+      return index;
+    }
+
+
     function offlineParseWord(rawWord, learnedDict = {}) {
       const w = rawWord.toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
       if (!w) return null;
+    
       const fullDict = { ...CORE_DICT, ...learnedDict };
-
+      const asciiIndex = buildAsciiIndex(fullDict);
+      const wNorm = normalizeTrAscii(w);
+    
+      // 1. Exakter Treffer
       if (fullDict[w]) {
         return { word: rawWord, root: w, rootMeaning: fullDict[w], meaning: fullDict[w], suffixes: [], confident: true };
+      }
+      // 2. ASCII-Treffer (z. B. "arkadas" -> "arkadaş")
+      if (asciiIndex[wNorm]) {
+        const matched = asciiIndex[wNorm];
+        return {
+          word: rawWord,
+          root: matched,
+          rootMeaning: fullDict[matched],
+          meaning: fullDict[matched],
+          suffixes: [],
+          confident: true
+        };
       }
       if (SPECIAL_WORDS[w]) {
         return { word: rawWord, ...SPECIAL_WORDS[w] };
       }
-
+    
+      // 3. Suffix-Suche (exakt & ASCII)
       let stem = w;
       let foundSuffixes = [];
       let matchedDictStem = false;
+      let matchedRootKey = "";
+    
       for (const s of SUFFIXES) {
-        if (stem.endsWith(s.s) && stem.length - s.s.length >= 2) {
+        const sNorm = normalizeTrAscii(s.s);
+        if ((stem.endsWith(s.s) || wNorm.endsWith(sNorm)) && stem.length - s.s.length >= 2) {
           const candidate = stem.slice(0, stem.length - s.s.length);
-          if (fullDict[candidate]) {
-            stem = candidate;
+          const candidateNorm = normalizeTrAscii(candidate);
+          const hit = fullDict[candidate] ? candidate : asciiIndex[candidateNorm];
+          if (hit) {
+            stem = hit;
+            matchedRootKey = hit;
             foundSuffixes = s.parts.map(p => ({ text: p[0], role: p[1] }));
             matchedDictStem = true;
             break;
@@ -604,9 +682,9 @@
 
       return {
         word: rawWord,
-        root: stem,
-        rootMeaning: matchedDictStem ? fullDict[stem] : "(unbekannter Stamm)",
-        meaning: matchedDictStem ? fullDict[stem] + (foundSuffixes.length ? " + Suffixe" : "") : "?",
+        root: matchedDictStem ? matchedRootKey : stem,
+        rootMeaning: matchedDictStem ? fullDict[matchedRootKey] : "(unbekannter Stamm)",
+        meaning: matchedDictStem ? fullDict[matchedRootKey] + (foundSuffixes.length ? " + Suffixe" : "") : "?",
         suffixes: foundSuffixes,
         confident: matchedDictStem
       };
@@ -628,19 +706,24 @@
 
     async function analyzeWithGemini(sentence, apiKey, model) {
       const prompt = `Analysiere diesen türkischen Satz für einen Deutschlernenden: "${sentence}".
-Antworte NUR als gültiges JSON ohne Markdown:
-{
-  "translation": "natürliche deutsche Satzübersetzung",
-  "words": [
-    {
-      "word": "Originalwort",
-      "root": "Wortstamm",
-      "rootMeaning": "deutsche Grundbedeutung",
-      "meaning": "Bedeutung im Satzkontext",
-      "suffixes": [{"text": "-lar", "role": "Plural"}]
-    }
-  ]
-}`;
+      Prüfe für jedes Wort, ob es wahrscheinlich ein Tippfehler ist. Wenn ja, setze "possibleTypo": true und gib 1 bis 3 wahrscheinliche Korrekturen in "suggestions" an (jeweils mit "word", "root", "rootMeaning" und "meaning").
+      Antworte NUR als gültiges JSON ohne Markdown:
+      {
+        "translation": "natürliche deutsche Satzübersetzung",
+        "words": [
+          {
+            "word": "Originalwort",
+            "root": "Wortstamm",
+            "rootMeaning": "deutsche Grundbedeutung",
+            "meaning": "Bedeutung im Satzkontext",
+            "possibleTypo": false,
+            "suggestions": [
+              { "word": "arkadaş", "root": "arkadaş", "rootMeaning": "Freund", "meaning": "Freund" }
+            ],
+            "suffixes": [{"text": "-lar", "role": "Plural"}]
+          }
+        ]
+      }`;
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -701,19 +784,53 @@ Antworte NUR als gültiges JSON ohne Markdown:
       }
     }
 
+    function acceptSuggestion(word, root, rootMeaning, meaning) {
+      const learned = loadLearnedDict();
+      const rootKey = (root || word || "").toLocaleLowerCase("tr-TR").trim();
+      if (rootKey && rootMeaning) {
+        learned[rootKey] = rootMeaning;
+      } else if (word && meaning) {
+        learned[word.toLocaleLowerCase("tr-TR").trim()] = meaning;
+      }
+      localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
+      renderVocab();
+      pushLearnedToGist().catch(() => {});
+    
+      // Satz im Eingabefeld korrigieren oder einfach Status melden
+      const status = document.getElementById("statusMsg");
+      status.textContent = `"${rootKey}" (${rootMeaning || meaning}) ins Wörterbuch übernommen & synchronisiert.`;
+    }
+    
     function renderResult(data) {
       document.getElementById("resultArea").style.display = "block";
       document.getElementById("fullTranslation").textContent = data.translation || "";
       const grid = document.getElementById("wordsGrid");
       grid.innerHTML = "";
       (data.words || []).forEach(w => {
-        const isUncertain = w.confident === false;
+        const isTypo = w.possibleTypo === true && Array.isArray(w.suggestions) && w.suggestions.length > 0;
+        const isUncertain = w.confident === false || isTypo;
         const card = document.createElement("div");
         card.className = "word-card" + (isUncertain ? " uncertain" : "");
+    
+        const typoHtml = isTypo ? `
+          <div class="typo-badge">Tippfehler vermutet</div>
+          <div class="typo-suggestions">
+            ${w.suggestions.map(s => {
+              const safeWord = escapeHtml(s.word || "");
+              const safeRoot = escapeHtml(s.root || s.word || "");
+              const safeRootM = escapeHtml(s.rootMeaning || "");
+              const safeM = escapeHtml(s.meaning || s.rootMeaning || "");
+              return `<button type="button" class="typo-btn" onclick="acceptSuggestion('${safeWord}','${safeRoot}','${safeRootM}','${safeM}')">Meintest du: ${safeWord}?</button>`;
+            }).join("")}
+          </div>
+        ` : "";
+    
         const sufHtml = (w.suffixes || []).map(s =>
           `<div class="morph-item"><span class="badge suf">${escapeHtml(s.text)}</span><span>${escapeHtml(s.role)}</span></div>`
         ).join("");
+    
         card.innerHTML = `
+          ${typoHtml}
           <div class="word-title">${escapeHtml(w.word)}</div>
           <div class="word-meaning">${escapeHtml(w.meaning || "")}</div>
           <div class="morph-list">
@@ -724,6 +841,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
         grid.appendChild(card);
       });
     }
+
 
     // Enter im Textfeld löst Suche aus (Shift+Enter = Zeilenumbruch)
     document.getElementById("inputText").addEventListener("keydown", (e) => {
