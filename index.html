@@ -16,6 +16,7 @@
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-2: #22c55e;
+      --warn: #f59e0b;
       --border: #334155;
       --chip-root: #1d4ed8;
       --chip-suf: #0f766e;
@@ -125,6 +126,9 @@
       border-radius: 12px;
       padding: 12px;
     }
+    .word-card.uncertain {
+      border-color: var(--warn);
+    }
     .word-title {
       font-size: 1.1rem;
       font-weight: 700;
@@ -134,6 +138,9 @@
       color: var(--accent-2);
       font-size: 0.92rem;
       margin-bottom: 8px;
+    }
+    .word-card.uncertain .word-meaning {
+      color: var(--warn);
     }
     .morph-list {
       display: flex;
@@ -179,6 +186,14 @@
       width: 320px;
       max-width: 100%;
     }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
     .history-item {
       padding: 8px 0;
       border-bottom: 1px solid var(--border);
@@ -194,15 +209,19 @@
     <header>
       <div>
         <h1>Wort<span>Blick</span> TR</h1>
-        <div class="subtitle">Türkisch → Deutsch mit Satzübersetzung &amp; Suffix-Zerlegung</div>
+        <div class="subtitle">Türkisch → Deutsch · Offline zuerst, KI nur bei Lücken</div>
       </div>
       <details>
         <summary>Einstellungen &amp; Sync</summary>
         <div class="settings-box">
-          <div class="label">Gemini API-Key (nur lokal gespeichert)</div>
+          <div class="label">Gemini API-Key (Fallback bei Lücken)</div>
           <input type="password" id="apiKey" placeholder="AIza..." />
           <div class="label" style="margin-top:10px;">Modell-ID</div>
           <input type="text" id="modelName" value="gemini-flash-lite-latest" />
+          <label class="checkbox-row">
+            <input type="checkbox" id="forceAi" />
+            KI immer erzwingen (ignoriert Offline-Treffer)
+          </label>
           <div class="row">
             <button class="secondary" onclick="saveSettings()">Speichern</button>
             <button class="secondary" onclick="clearCache()">Cache leeren</button>
@@ -216,7 +235,7 @@
               <input type="file" accept=".json" style="display:none;" onchange="importData(event)" />
             </label>
           </div>
-          <div class="status" id="keyStatus">Modus: Offline-Parser aktiv</div>
+          <div class="status" id="keyStatus">Modus: Offline-First (Fallback aktiv, wenn Key gesetzt)</div>
         </div>
       </details>
     </header>
@@ -266,6 +285,15 @@
       "para": "Geld", "var": "es gibt", "yok": "es gibt nicht"
     };
 
+    const SPECIAL_WORDS = {
+      "seni": { root: "sen", rootMeaning: "du", meaning: "dich", suffixes: [{ text: "-i", role: "Akkusativ" }], confident: true },
+      "eve": { root: "ev", rootMeaning: "Haus", meaning: "nach Hause", suffixes: [{ text: "-e", role: "Dativ (Richtung)" }], confident: true },
+      "okuldan": { root: "okul", rootMeaning: "Schule", meaning: "von der Schule / aus der Schule", suffixes: [{ text: "-dan", role: "Ablativ (von/aus)" }], confident: true },
+      "aldım": { root: "al", rootMeaning: "nehmen / kaufen", meaning: "ich habe gekauft/genommen", suffixes: [{ text: "-dı", role: "Vergangenheit" }, { text: "-m", role: "ich (1. Sg.)" }], confident: true },
+      "geliyorlar": { root: "gel", rootMeaning: "kommen", meaning: "sie kommen (gerade)", suffixes: [{ text: "-iyor", role: "Verlaufsform (Präsens)" }, { text: "-lar", role: "sie (3. Pl.)" }], confident: true },
+      "seviyorum": { root: "sev", rootMeaning: "lieben", meaning: "ich liebe", suffixes: [{ text: "-iyor", role: "Verlaufsform (Präsens)" }, { text: "-um", role: "ich (1. Sg.)" }], confident: true }
+    };
+
     const SUFFIXES = [
       { s: "larım", parts: [["-lar", "Plural"], ["-ım", "mein (1. Sg.)"]] },
       { s: "lerim", parts: [["-ler", "Plural"], ["-im", "mein (1. Sg.)"]] },
@@ -308,23 +336,36 @@
     const HIST_KEY = "wortblick_tr_hist_v1";
     const API_KEY_STORE = "wortblick_tr_apikey";
     const MODEL_STORE = "wortblick_tr_model";
+    const FORCE_AI_STORE = "wortblick_tr_force_ai";
     const DEFAULT_MODEL = "gemini-flash-lite-latest";
 
     function loadJson(key, fallback) {
       try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
     }
 
+    function updateKeyStatus() {
+      const k = localStorage.getItem(API_KEY_STORE) || "";
+      const m = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
+      const forceAi = localStorage.getItem(FORCE_AI_STORE) === "1";
+      const el = document.getElementById("keyStatus");
+      if (forceAi && k) {
+        el.textContent = `Modus: KI erzwungen (${m})`;
+      } else if (k) {
+        el.textContent = `Modus: Offline-First · KI-Fallback bei Lücken (${m})`;
+      } else {
+        el.textContent = "Modus: Nur Offline-Parser (kein API-Key)";
+      }
+    }
+
     function saveSettings() {
       const k = document.getElementById("apiKey").value.trim();
       const m = document.getElementById("modelName").value.trim() || DEFAULT_MODEL;
+      const forceAi = document.getElementById("forceAi").checked;
       localStorage.setItem(MODEL_STORE, m);
-      if (k) {
-        localStorage.setItem(API_KEY_STORE, k);
-        document.getElementById("keyStatus").textContent = `Hybrid-Modus aktiv (${m})`;
-      } else {
-        localStorage.removeItem(API_KEY_STORE);
-        document.getElementById("keyStatus").textContent = "Modus: Offline-Parser aktiv";
-      }
+      localStorage.setItem(FORCE_AI_STORE, forceAi ? "1" : "0");
+      if (k) localStorage.setItem(API_KEY_STORE, k);
+      else localStorage.removeItem(API_KEY_STORE);
+      updateKeyStatus();
     }
 
     function clearCache() {
@@ -333,10 +374,7 @@
     }
 
     function exportData() {
-      const payload = {
-        cache: loadJson(CACHE_KEY, {}),
-        history: loadJson(HIST_KEY, [])
-      };
+      const payload = { cache: loadJson(CACHE_KEY, {}), history: loadJson(HIST_KEY, []) };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -354,8 +392,8 @@
         try {
           const parsed = JSON.parse(reader.result);
           if (parsed.cache) {
-            const mergedCache = { ...loadJson(CACHE_KEY, {}), ...parsed.cache };
-            localStorage.setItem(CACHE_KEY, JSON.stringify(mergedCache));
+            const merged = { ...loadJson(CACHE_KEY, {}), ...parsed.cache };
+            localStorage.setItem(CACHE_KEY, JSON.stringify(merged));
           }
           if (Array.isArray(parsed.history)) {
             localStorage.setItem(HIST_KEY, JSON.stringify(parsed.history));
@@ -377,35 +415,54 @@
     function offlineParseWord(rawWord) {
       const w = rawWord.toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
       if (!w) return null;
+
       if (DICT[w]) {
-        return { word: rawWord, root: w, rootMeaning: DICT[w], meaning: DICT[w], suffixes: [] };
+        return { word: rawWord, root: w, rootMeaning: DICT[w], meaning: DICT[w], suffixes: [], confident: true };
       }
-      if (w === "seni") return { word: rawWord, root: "sen", rootMeaning: "du", meaning: "dich", suffixes: [{ text: "-i", role: "Akkusativ" }] };
-      if (w === "eve") return { word: rawWord, root: "ev", rootMeaning: "Haus", meaning: "nach Hause", suffixes: [{ text: "-e", role: "Dativ (Richtung)" }] };
-      if (w === "okuldan") return { word: rawWord, root: "okul", rootMeaning: "Schule", meaning: "von der Schule / aus der Schule", suffixes: [{ text: "-dan", role: "Ablativ (von/aus)" }] };
-      if (w === "aldım") return { word: rawWord, root: "al", rootMeaning: "nehmen / kaufen", meaning: "ich habe gekauft/genommen", suffixes: [{ text: "-dı", role: "Vergangenheit" }, { text: "-m", role: "ich (1. Sg.)" }] };
-      if (w === "geliyorlar") return { word: rawWord, root: "gel", rootMeaning: "kommen", meaning: "sie kommen (gerade)", suffixes: [{ text: "-iyor", role: "Verlaufsform (Präsens)" }, { text: "-lar", role: "sie (3. Pl.)" }] };
-      if (w === "seviyorum") return { word: rawWord, root: "sev", rootMeaning: "lieben", meaning: "ich liebe", suffixes: [{ text: "-iyor", role: "Verlaufsform (Präsens)" }, { text: "-um", role: "ich (1. Sg.)" }] };
+      if (SPECIAL_WORDS[w]) {
+        return { word: rawWord, ...SPECIAL_WORDS[w] };
+      }
 
       let stem = w;
       let foundSuffixes = [];
+      let matchedDictStem = false;
+
       for (const s of SUFFIXES) {
         if (stem.endsWith(s.s) && stem.length - s.s.length >= 2) {
           const candidate = stem.slice(0, stem.length - s.s.length);
-          if (DICT[candidate] || foundSuffixes.length === 0) {
+          if (DICT[candidate]) {
             stem = candidate;
             foundSuffixes = s.parts.map(p => ({ text: p[0], role: p[1] }));
-            if (DICT[stem]) break;
+            matchedDictStem = true;
+            break;
+          }
+          if (!foundSuffixes.length) {
+            stem = candidate;
+            foundSuffixes = s.parts.map(p => ({ text: p[0], role: p[1] }));
           }
         }
       }
-      const rootMeaning = DICT[stem] || "(unbekannter Stamm – API-Key für KI-Analyse nutzen)";
+
       return {
         word: rawWord,
         root: stem,
-        rootMeaning,
-        meaning: DICT[stem] ? DICT[stem] + (foundSuffixes.length ? " + Suffixe" : "") : "?",
-        suffixes: foundSuffixes
+        rootMeaning: matchedDictStem ? DICT[stem] : "(unbekannter Stamm)",
+        meaning: matchedDictStem ? DICT[stem] + (foundSuffixes.length ? " + Suffixe" : "") : "?",
+        suffixes: foundSuffixes,
+        confident: matchedDictStem
+      };
+    }
+
+    function analyzeOfflineSentence(sentence) {
+      const tokens = sentence.split(/\s+/).filter(Boolean);
+      const words = tokens.map(offlineParseWord).filter(Boolean);
+      const unknownWords = words.filter(w => !w.confident).map(w => w.word);
+      const built = words.map(w => w.confident ? w.meaning : w.root).join(" ");
+      return {
+        translation: built + (unknownWords.length ? " (Offline-Rohübersetzung – Lücken erkannt)" : " (Offline-Rohübersetzung)"),
+        words,
+        unknownWords,
+        confident: unknownWords.length === 0
       };
     }
 
@@ -437,7 +494,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
       if (!res.ok) throw new Error("API-Fehler: " + res.status);
       const data = await res.json();
       const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-      return JSON.parse(text);
+      const parsed = JSON.parse(text);
+      parsed.words = (parsed.words || []).map(w => ({ ...w, confident: true }));
+      return parsed;
     }
 
     async function analyze() {
@@ -450,28 +509,33 @@ Antworte NUR als gültiges JSON ohne Markdown:
       const cache = loadJson(CACHE_KEY, {});
       const apiKey = localStorage.getItem(API_KEY_STORE) || "";
       const model = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
-      let result;
+      const forceAi = localStorage.getItem(FORCE_AI_STORE) === "1";
 
       try {
-        if (cache[sentence]) {
+        const offline = analyzeOfflineSentence(sentence);
+        const needsAi = forceAi || !offline.confident;
+
+        let result;
+        if (!needsAi) {
+          result = offline;
+          status.textContent = "Offline vollständig verstanden (0 API-Calls).";
+        } else if (cache[sentence]) {
           result = cache[sentence];
-          status.textContent = "Aus lokalem Cache geladen (0 API-Calls).";
+          status.textContent = "Lücke im Offline-Parser – aus lokalem Cache geladen (0 API-Calls).";
         } else if (apiKey) {
-          status.textContent = `Analysiere mit ${model}...`;
+          const reason = forceAi
+            ? "KI erzwungen"
+            : `Unbekannt: ${offline.unknownWords.join(", ")}`;
+          status.textContent = `${reason} → frage ${model}...`;
           result = await analyzeWithGemini(sentence, apiKey, model);
           cache[sentence] = result;
           localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
-          status.textContent = "Mit KI analysiert & lokal im Cache gespeichert.";
+          status.textContent = `KI-Fallback genutzt (${model}) & im Cache gespeichert.`;
         } else {
-          const tokens = sentence.split(/\s+/).filter(Boolean);
-          const words = tokens.map(offlineParseWord).filter(Boolean);
-          const built = words.map(w => w.meaning && w.meaning !== "?" ? w.meaning : w.root).join(" ");
-          result = {
-            translation: built + " (Offline-Rohübersetzung – für natürliche Sätze optional API-Key hinterlegen)",
-            words
-          };
-          status.textContent = "Offline zerlegt (0 API-Calls).";
+          result = offline;
+          status.textContent = `Unbekannt: ${offline.unknownWords.join(", ")} (kein API-Key hinterlegt – 0 API-Calls).`;
         }
+
         renderResult(result);
         saveHistory(sentence, result.translation);
       } catch (err) {
@@ -487,8 +551,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
       const grid = document.getElementById("wordsGrid");
       grid.innerHTML = "";
       (data.words || []).forEach(w => {
+        const isUncertain = w.confident === false;
         const card = document.createElement("div");
-        card.className = "word-card";
+        card.className = "word-card" + (isUncertain ? " uncertain" : "");
         const sufHtml = (w.suffixes || []).map(s =>
           `<div class="morph-item"><span class="badge suf">${s.text}</span><span>${s.role}</span></div>`
         ).join("");
@@ -529,11 +594,11 @@ Antworte NUR als gültiges JSON ohne Markdown:
 
     const savedKey = localStorage.getItem(API_KEY_STORE);
     const savedModel = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
+    const savedForceAi = localStorage.getItem(FORCE_AI_STORE) === "1";
     document.getElementById("modelName").value = savedModel;
-    if (savedKey) {
-      document.getElementById("apiKey").value = savedKey;
-      document.getElementById("keyStatus").textContent = `Hybrid-Modus aktiv (${savedModel})`;
-    }
+    document.getElementById("forceAi").checked = savedForceAi;
+    if (savedKey) document.getElementById("apiKey").value = savedKey;
+    updateKeyStatus();
     renderHistory();
   </script>
 </body>
