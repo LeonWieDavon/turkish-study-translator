@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>WortBlick TR – Türkisch-Deutsch Lernapp</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #273549;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --border: #334155;
+      --chip-root: #1d4ed8;
+      --chip-suf: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 18px 16px 60px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      letter-spacing: -0.02em;
+    }
+    h1 span { color: var(--accent); }
+    .subtitle { color: var(--muted); font-size: 0.9rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    textarea, input[type="text"], input[type="password"] {
+      width: 100%;
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 1rem;
+      font-family: inherit;
+    }
+    textarea { min-height: 84px; resize: vertical; }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    button, .btn-like {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-block;
+    }
+    button.secondary, .btn-like.secondary {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 600;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+    }
+    button.sample {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .translation {
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--accent-2);
+    }
+    .words-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .word-card {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .word-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .word-meaning {
+      color: var(--accent-2);
+      font-size: 0.92rem;
+      margin-bottom: 8px;
+    }
+    .morph-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .morph-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--card);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 0.84rem;
+    }
+    .badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.78rem;
+      white-space: nowrap;
+    }
+    .badge.root { background: var(--chip-root); color: #dbeafe; }
+    .badge.suf { background: var(--chip-suf); color: #ccfbf1; }
+    .status {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    details summary {
+      cursor: pointer;
+      color: var(--accent);
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .settings-box {
+      margin-top: 10px;
+      padding: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 320px;
+      max-width: 100%;
+    }
+    .history-item {
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .history-item:last-child { border-bottom: none; }
+    .history-tr { font-weight: 600; }
+    .history-de { color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Wort<span>Blick</span> TR</h1>
+        <div class="subtitle">Türkisch → Deutsch mit Satzübersetzung &amp; Suffix-Zerlegung</div>
+      </div>
+      <details>
+        <summary>Einstellungen &amp; Sync</summary>
+        <div class="settings-box">
+          <div class="label">Gemini API-Key (nur lokal gespeichert)</div>
+          <input type="password" id="apiKey" placeholder="AIza..." />
+          <div class="label" style="margin-top:10px;">Modell-ID</div>
+          <input type="text" id="modelName" value="gemini-flash-lite-latest" />
+          <div class="row">
+            <button class="secondary" onclick="saveSettings()">Speichern</button>
+            <button class="secondary" onclick="clearCache()">Cache leeren</button>
+          </div>
+          <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;" />
+          <div class="label">Cache &amp; Verlauf synchronisieren</div>
+          <div class="row" style="margin-top:6px;">
+            <button class="secondary" onclick="exportData()">Export (.json)</button>
+            <label class="btn-like secondary">
+              Import
+              <input type="file" accept=".json" style="display:none;" onchange="importData(event)" />
+            </label>
+          </div>
+          <div class="status" id="keyStatus">Modus: Offline-Parser aktiv</div>
+        </div>
+      </details>
+    </header>
+
+    <div class="card">
+      <div class="label">Türkischer Satz</div>
+      <textarea id="inputText" placeholder="z. B. Arkadaşlarım yarın eve geliyorlar."></textarea>
+      <div class="row">
+        <button id="analyzeBtn" onclick="analyze()">Übersetzen &amp; Zerlegen</button>
+        <button class="sample" onclick="setSample('Arkadaşlarım yarın eve geliyorlar.')">Arkadaşlarım...</button>
+        <button class="sample" onclick="setSample('Bugün okuldan kitap aldım.')">Okuldan kitap...</button>
+        <button class="sample" onclick="setSample('Seni çok seviyorum.')">Seni çok seviyorum</button>
+      </div>
+      <div class="status" id="statusMsg"></div>
+    </div>
+
+    <div id="resultArea" style="display:none;">
+      <div class="card">
+        <div class="label">Sinngemäße Übersetzung (Deutsch)</div>
+        <div class="translation" id="fullTranslation"></div>
+      </div>
+
+      <div class="card">
+        <div class="label">Wort-für-Wort &amp; Suffix-Zerlegung</div>
+        <div class="words-grid" id="wordsGrid"></div>
+      </div>
+    </div>
+
+    <div class="card" id="historyCard" style="display:none;">
+      <div class="label">Verlauf (lokal gespeichert)</div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <script>
+    const DICT = {
+      "arkadaş": "Freund", "yarın": "morgen", "bugün": "heute", "dün": "gestern",
+      "ev": "Haus / nach Hause", "okul": "Schule", "kitap": "Buch", "su": "Wasser",
+      "yemek": "Essen / essen", "gel": "kommen", "git": "gehen", "al": "nehmen / kaufen",
+      "ver": "geben", "gör": "sehen", "bil": "wissen", "sev": "lieben / mögen",
+      "yap": "machen / tun", "de": "sagen", "ol": "sein / werden", "oku": "lesen",
+      "ben": "ich", "sen": "du", "o": "er/sie/es", "biz": "wir", "siz": "ihr/Sie",
+      "onlar": "sie (Plural)", "çok": "sehr / viel", "az": "wenig", "güzel": "schön",
+      "iyi": "gut", "kötü": "schlecht", "büyük": "groß", "küçük": "klein",
+      "zaman": "Zeit", "hayat": "Leben", "göz": "Auge", "el": "Hand", "kalp": "Herz",
+      "dil": "Sprache / Zunge", "şehir": "Stadt", "yol": "Weg", "iş": "Arbeit",
+      "para": "Geld", "var": "es gibt", "yok": "es gibt nicht"
+    };
+
+    const SUFFIXES = [
+      { s: "larım", parts: [["-lar", "Plural"], ["-ım", "mein (1. Sg.)"]] },
+      { s: "lerim", parts: [["-ler", "Plural"], ["-im", "mein (1. Sg.)"]] },
+      { s: "ların", parts: [["-lar", "Plural"], ["-ın", "dein / Genitiv"]] },
+      { s: "lerin", parts: [["-ler", "Plural"], ["-in", "dein / Genitiv"]] },
+      { s: "yorlar", parts: [["-yor", "Verlaufsform (Präsens)"], ["-lar", "sie (3. Pl.)"]] },
+      { s: "yorum", parts: [["-yor", "Verlaufsform (Präsens)"], ["-um", "ich (1. Sg.)"]] },
+      { s: "yorsun", parts: [["-yor", "Verlaufsform (Präsens)"], ["-sun", "du (2. Sg.)"]] },
+      { s: "yoruz", parts: [["-yor", "Verlaufsform (Präsens)"], ["-uz", "wir (1. Pl.)"]] },
+      { s: "ıyor", parts: [["-ıyor", "Verlaufsform (Präsens)"]] },
+      { s: "iyor", parts: [["-iyor", "Verlaufsform (Präsens)"]] },
+      { s: "uyor", parts: [["-uyor", "Verlaufsform (Präsens)"]] },
+      { s: "üyor", parts: [["-üyor", "Verlaufsform (Präsens)"]] },
+      { s: "yor", parts: [["-yor", "Verlaufsform (Präsens)"]] },
+      { s: "dım", parts: [["-dı", "Vergangenheit"], ["-m", "ich"]] },
+      { s: "dim", parts: [["-di", "Vergangenheit"], ["-m", "ich"]] },
+      { s: "dum", parts: [["-du", "Vergangenheit"], ["-m", "ich"]] },
+      { s: "düm", parts: [["-dü", "Vergangenheit"], ["-m", "ich"]] },
+      { s: "dan", parts: [["-dan", "aus / von (Ablativ)"]] },
+      { s: "den", parts: [["-den", "aus / von (Ablativ)"]] },
+      { s: "tan", parts: [["-tan", "aus / von (Ablativ)"]] },
+      { s: "ten", parts: [["-ten", "aus / von (Ablativ)"]] },
+      { s: "da", parts: [["-da", "in / an / bei (Lokativ)"]] },
+      { s: "de", parts: [["-de", "in / an / bei (Lokativ)"]] },
+      { s: "ta", parts: [["-ta", "in / an / bei (Lokativ)"]] },
+      { s: "te", parts: [["-te", "in / an / bei (Lokativ)"]] },
+      { s: "lar", parts: [["-lar", "Plural"]] },
+      { s: "ler", parts: [["-ler", "Plural"]] },
+      { s: "ım", parts: [["-ım", "mein (1. Sg.)"]] },
+      { s: "im", parts: [["-im", "mein (1. Sg.)"]] },
+      { s: "um", parts: [["-um", "mein (1. Sg.)"]] },
+      { s: "üm", parts: [["-üm", "mein (1. Sg.)"]] },
+      { s: "a", parts: [["-a", "nach / zu (Dativ)"]] },
+      { s: "e", parts: [["-e", "nach / zu (Dativ)"]] },
+      { s: "i", parts: [["-i", "Akkusativ (oder Poss. 3. Sg.)"]] },
+      { s: "ı", parts: [["-ı", "Akkusativ (oder Poss. 3. Sg.)"]] }
+    ];
+
+    const CACHE_KEY = "wortblick_tr_cache_v1";
+    const HIST_KEY = "wortblick_tr_hist_v1";
+    const API_KEY_STORE = "wortblick_tr_apikey";
+    const MODEL_STORE = "wortblick_tr_model";
+    const DEFAULT_MODEL = "gemini-flash-lite-latest";
+
+    function loadJson(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
+    }
+
+    function saveSettings() {
+      const k = document.getElementById("apiKey").value.trim();
+      const m = document.getElementById("modelName").value.trim() || DEFAULT_MODEL;
+      localStorage.setItem(MODEL_STORE, m);
+      if (k) {
+        localStorage.setItem(API_KEY_STORE, k);
+        document.getElementById("keyStatus").textContent = `Hybrid-Modus aktiv (${m})`;
+      } else {
+        localStorage.removeItem(API_KEY_STORE);
+        document.getElementById("keyStatus").textContent = "Modus: Offline-Parser aktiv";
+      }
+    }
+
+    function clearCache() {
+      localStorage.removeItem(CACHE_KEY);
+      document.getElementById("statusMsg").textContent = "Lokaler Wort-Cache geleert.";
+    }
+
+    function exportData() {
+      const payload = {
+        cache: loadJson(CACHE_KEY, {}),
+        history: loadJson(HIST_KEY, [])
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "wortblick-tr-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importData(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (parsed.cache) {
+            const mergedCache = { ...loadJson(CACHE_KEY, {}), ...parsed.cache };
+            localStorage.setItem(CACHE_KEY, JSON.stringify(mergedCache));
+          }
+          if (Array.isArray(parsed.history)) {
+            localStorage.setItem(HIST_KEY, JSON.stringify(parsed.history));
+            renderHistory();
+          }
+          document.getElementById("statusMsg").textContent = "Backup erfolgreich importiert.";
+        } catch {
+          document.getElementById("statusMsg").textContent = "Import fehlgeschlagen: ungültige JSON-Datei.";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function setSample(txt) {
+      document.getElementById("inputText").value = txt;
+      analyze();
+    }
+
+    function offlineParseWord(rawWord) {
+      const w = rawWord.toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
+      if (!w) return null;
+      if (DICT[w]) {
+        return { word: rawWord, root: w, rootMeaning: DICT[w], meaning: DICT[w], suffixes: [] };
+      }
+      if (w === "seni") return { word: rawWord, root: "sen", rootMeaning: "du", meaning: "dich", suffixes: [{ text: "-i", role: "Akkusativ" }] };
+      if (w === "eve") return { word: rawWord, root: "ev", rootMeaning: "Haus", meaning: "nach Hause", suffixes: [{ text: "-e", role: "Dativ (Richtung)" }] };
+      if (w === "okuldan") return { word: rawWord, root: "okul", rootMeaning: "Schule", meaning: "von der Schule / aus der Schule", suffixes: [{ text: "-dan", role: "Ablativ (von/aus)" }] };
+      if (w === "aldım") return { word: rawWord, root: "al", rootMeaning: "nehmen / kaufen", meaning: "ich habe gekauft/genommen", suffixes: [{ text: "-dı", role: "Vergangenheit" }, { text: "-m", role: "ich (1. Sg.)" }] };
+      if (w === "geliyorlar") return { word: rawWord, root: "gel", rootMeaning: "kommen", meaning: "sie kommen (gerade)", suffixes: [{ text: "-iyor", role: "Verlaufsform (Präsens)" }, { text: "-lar", role: "sie (3. Pl.)" }] };
+      if (w === "seviyorum") return { word: rawWord, root: "sev", rootMeaning: "lieben", meaning: "ich liebe", suffixes: [{ text: "-iyor", role: "Verlaufsform (Präsens)" }, { text: "-um", role: "ich (1. Sg.)" }] };
+
+      let stem = w;
+      let foundSuffixes = [];
+      for (const s of SUFFIXES) {
+        if (stem.endsWith(s.s) && stem.length - s.s.length >= 2) {
+          const candidate = stem.slice(0, stem.length - s.s.length);
+          if (DICT[candidate] || foundSuffixes.length === 0) {
+            stem = candidate;
+            foundSuffixes = s.parts.map(p => ({ text: p[0], role: p[1] }));
+            if (DICT[stem]) break;
+          }
+        }
+      }
+      const rootMeaning = DICT[stem] || "(unbekannter Stamm – API-Key für KI-Analyse nutzen)";
+      return {
+        word: rawWord,
+        root: stem,
+        rootMeaning,
+        meaning: DICT[stem] ? DICT[stem] + (foundSuffixes.length ? " + Suffixe" : "") : "?",
+        suffixes: foundSuffixes
+      };
+    }
+
+    async function analyzeWithGemini(sentence, apiKey, model) {
+      const prompt = `Analysiere diesen türkischen Satz für einen Deutschlernenden: "${sentence}".
+Antworte NUR als gültiges JSON ohne Markdown:
+{
+  "translation": "natürliche deutsche Satzübersetzung",
+  "words": [
+    {
+      "word": "Originalwort",
+      "root": "Wortstamm",
+      "rootMeaning": "deutsche Grundbedeutung",
+      "meaning": "Bedeutung im Satzkontext",
+      "suffixes": [
+        {"text": "-lar", "role": "Plural"}
+      ]
+    }
+  ]
+}`;
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+      if (!res.ok) throw new Error("API-Fehler: " + res.status);
+      const data = await res.json();
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      return JSON.parse(text);
+    }
+
+    async function analyze() {
+      const sentence = document.getElementById("inputText").value.trim();
+      if (!sentence) return;
+      const btn = document.getElementById("analyzeBtn");
+      const status = document.getElementById("statusMsg");
+      btn.disabled = true;
+
+      const cache = loadJson(CACHE_KEY, {});
+      const apiKey = localStorage.getItem(API_KEY_STORE) || "";
+      const model = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
+      let result;
+
+      try {
+        if (cache[sentence]) {
+          result = cache[sentence];
+          status.textContent = "Aus lokalem Cache geladen (0 API-Calls).";
+        } else if (apiKey) {
+          status.textContent = `Analysiere mit ${model}...`;
+          result = await analyzeWithGemini(sentence, apiKey, model);
+          cache[sentence] = result;
+          localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+          status.textContent = "Mit KI analysiert & lokal im Cache gespeichert.";
+        } else {
+          const tokens = sentence.split(/\s+/).filter(Boolean);
+          const words = tokens.map(offlineParseWord).filter(Boolean);
+          const built = words.map(w => w.meaning && w.meaning !== "?" ? w.meaning : w.root).join(" ");
+          result = {
+            translation: built + " (Offline-Rohübersetzung – für natürliche Sätze optional API-Key hinterlegen)",
+            words
+          };
+          status.textContent = "Offline zerlegt (0 API-Calls).";
+        }
+        renderResult(result);
+        saveHistory(sentence, result.translation);
+      } catch (err) {
+        status.textContent = "Fehler: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderResult(data) {
+      document.getElementById("resultArea").style.display = "block";
+      document.getElementById("fullTranslation").textContent = data.translation || "";
+      const grid = document.getElementById("wordsGrid");
+      grid.innerHTML = "";
+      (data.words || []).forEach(w => {
+        const card = document.createElement("div");
+        card.className = "word-card";
+        const sufHtml = (w.suffixes || []).map(s =>
+          `<div class="morph-item"><span class="badge suf">${s.text}</span><span>${s.role}</span></div>`
+        ).join("");
+        card.innerHTML = `
+          <div class="word-title">${w.word}</div>
+          <div class="word-meaning">${w.meaning || ""}</div>
+          <div class="morph-list">
+            <div class="morph-item"><span class="badge root">${w.root}</span><span>${w.rootMeaning || "Stamm"}</span></div>
+            ${sufHtml}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function saveHistory(tr, de) {
+      let hist = loadJson(HIST_KEY, []);
+      hist = hist.filter(h => h.tr !== tr);
+      hist.unshift({ tr, de });
+      hist = hist.slice(0, 20);
+      localStorage.setItem(HIST_KEY, JSON.stringify(hist));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const hist = loadJson(HIST_KEY, []);
+      const card = document.getElementById("historyCard");
+      const list = document.getElementById("historyList");
+      if (!hist.length) { card.style.display = "none"; return; }
+      card.style.display = "block";
+      list.innerHTML = hist.map(h =>
+        `<div class="history-item" onclick="setSample('${h.tr.replace(/'/g, "\\'")}')">
+          <div class="history-tr">${h.tr}</div>
+          <div class="history-de">${h.de}</div>
+        </div>`
+      ).join("");
+    }
+
+    const savedKey = localStorage.getItem(API_KEY_STORE);
+    const savedModel = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
+    document.getElementById("modelName").value = savedModel;
+    if (savedKey) {
+      document.getElementById("apiKey").value = savedKey;
+      document.getElementById("keyStatus").textContent = `Hybrid-Modus aktiv (${savedModel})`;
+    }
+    renderHistory();
+  </script>
+</body>
+</html>
