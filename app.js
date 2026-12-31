@@ -1,0 +1,457 @@
+/**
+ * WortBlick TR – Hauptanwendung (app.js)
+ * Verantwortlich für:
+ * - UI-Events & Einstellungen
+ * - Rendering von Analyse-Ergebnissen & Wortschatz
+ * - Gemini-API-Fallback (nur bei Parser-Lücken oder wenn erzwungen)
+ */
+
+(function () {
+  "use strict";
+
+  const Parser = window.WortBlickParser;
+  const Sync = window.WortBlickSync;
+  const { STORAGE_KEYS, DEFAULT_MODEL, CORE_DICT_URL } = Sync;
+
+  let CORE_DICT = {};
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  async function loadCoreDict() {
+    try {
+      const res = await fetch(CORE_DICT_URL, { cache: "no-store" });
+      if (res.ok) CORE_DICT = await res.json();
+    } catch {
+      CORE_DICT = {};
+    }
+    renderVocab();
+  }
+
+  function updateKeyStatus() {
+    const k = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
+    const m = localStorage.getItem(STORAGE_KEYS.model) || DEFAULT_MODEL;
+    const forceAi = localStorage.getItem(STORAGE_KEYS.forceAi) === "1";
+    const { gistId, token } = Sync.getGistConfig();
+    const syncTag = (gistId && token) ? "Gist-Sync an" : "nur lokal";
+    const el = document.getElementById("keyStatus");
+
+    if (forceAi && k) el.textContent = `KI erzwungen (${m}) · ${syncTag}`;
+    else if (k) el.textContent = `Offline-First + KI-Fallback (${m}) · ${syncTag}`;
+    else el.textContent = `Nur Offline-Parser · ${syncTag}`;
+  }
+
+  function saveSettings() {
+    const k = document.getElementById("apiKey").value.trim();
+    const m = document.getElementById("modelName").value.trim() || DEFAULT_MODEL;
+    const forceAi = document.getElementById("forceAi").checked;
+    const gistId = document.getElementById("gistId").value.trim();
+    const token = document.getElementById("ghToken").value.trim();
+
+    localStorage.setItem(STORAGE_KEYS.model, m);
+    localStorage.setItem(STORAGE_KEYS.forceAi, forceAi ? "1" : "0");
+    if (k) localStorage.setItem(STORAGE_KEYS.apiKey, k);
+    else localStorage.removeItem(STORAGE_KEYS.apiKey);
+
+    if (gistId) localStorage.setItem(STORAGE_KEYS.gistId, gistId);
+    else localStorage.removeItem(STORAGE_KEYS.gistId);
+
+    if (token) localStorage.setItem(STORAGE_KEYS.ghToken, token);
+    else localStorage.removeItem(STORAGE_KEYS.ghToken);
+
+    updateKeyStatus();
+    document.getElementById("keyStatus").textContent += " · Gespeichert";
+  }
+
+  async function syncNow() {
+    const status = document.getElementById("keyStatus");
+    const { gistId, token } = Sync.getGistConfig();
+    if (!gistId || !token) {
+      status.textContent = "Gist-ID oder Token fehlt (erst Speichern klicken).";
+      return;
+    }
+    status.textContent = "Synchronisiere mit GitHub Gist...";
+    try {
+      await Sync.pullAllFromGist({ overwriteLocal: false });
+      await Sync.pushAllToGist();
+      renderVocab();
+      const wCount = Object.keys(Sync.loadLearnedDict()).length;
+      const tCount = Object.keys(Sync.loadTypoMap()).length;
+      const sCount = Object.keys(Sync.loadLearnedSuffixes()).length;
+      status.textContent = `Sync OK (${wCount} Wörter · ${tCount} Typos · ${sCount} Suffixe).`;
+    } catch (err) {
+      status.textContent = "Sync-Fehler: " + (err?.message || String(err));
+    }
+  }
+
+  async function pullOverwriteFromGist() {
+    const status = document.getElementById("keyStatus");
+    const { gistId, token } = Sync.getGistConfig();
+    if (!gistId || !token) {
+      status.textContent = "Gist-ID oder Token fehlt (erst Speichern klicken).";
+      return;
+    }
+    status.textContent = "Lade Gist-Stand (lokal überschreiben)...";
+    try {
+      await Sync.pullAllFromGist({ overwriteLocal: true });
+      renderVocab();
+      const wCount = Object.keys(Sync.loadLearnedDict()).length;
+      const tCount = Object.keys(Sync.loadTypoMap()).length;
+      const sCount = Object.keys(Sync.loadLearnedSuffixes()).length;
+      status.textContent = `Gist übernommen (${wCount} Wörter · ${tCount} Typos · ${sCount} Suffixe).`;
+    } catch (err) {
+      status.textContent = "Pull-Fehler: " + (err?.message || String(err));
+    }
+  }
+
+  function clearCache() {
+    Sync.clearCacheStorage();
+    document.getElementById("statusMsg").textContent =
+      "Satz-Cache geleert (gelernte Wörter, Typos & Suffixe bleiben).";
+  }
+
+  function exportData() {
+    const payload = Sync.buildExportPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "wortblick-tr-backup.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function importData(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        Sync.importPayload(parsed);
+        renderVocab();
+        document.getElementById("statusMsg").textContent = "Backup importiert.";
+      } catch {
+        document.getElementById("statusMsg").textContent =
+          "Import fehlgeschlagen: ungültige JSON-Datei.";
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+  }
+
+  function renderVocab() {
+    const learned = Sync.loadLearnedDict();
+    const query = (document.getElementById("vocabSearch").value || "")
+      .trim()
+      .toLocaleLowerCase("tr-TR");
+    const filter = document.getElementById("vocabFilter").value;
+
+    const entriesMap = new Map();
+    Object.entries(CORE_DICT).forEach(([k, v]) => {
+      entriesMap.set(k, { tr: k, de: v, source: "core" });
+    });
+    Object.entries(learned).forEach(([k, v]) => {
+      entriesMap.set(k, { tr: k, de: v, source: "learned" });
+    });
+
+    const allEntries = Array.from(entriesMap.values()).sort((a, b) =>
+      a.tr.localeCompare(b.tr, "tr")
+    );
+    const learnedCount = Object.keys(learned).length;
+    document.getElementById("learnedSummary").textContent =
+      `Wortschatz (${learnedCount} gelernt · ${allEntries.length} gesamt)`;
+
+    const filtered = allEntries.filter(item => {
+      if (filter === "learned" && item.source !== "learned") return false;
+      if (filter === "core" && item.source !== "core") return false;
+      if (!query) return true;
+      return (
+        item.tr.toLocaleLowerCase("tr-TR").includes(query) ||
+        item.de.toLocaleLowerCase("de-DE").includes(query)
+      );
+    });
+
+    const listEl = document.getElementById("learnedList");
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-msg">Keine Einträge für diesen Filter gefunden.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map(
+        item => `
+      <div class="vocab-item">
+        <div class="vocab-top">
+          <span class="vocab-tr">${escapeHtml(item.tr)}</span>
+          <span class="vocab-tag ${item.source}">${item.source === "learned" ? "gelernt" : "basis"}</span>
+        </div>
+        <div class="vocab-de">${escapeHtml(item.de)}</div>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  async function analyzeWithGemini(sentence, apiKey, model) {
+    const prompt = `Analysiere diesen türkischen Satz für einen Deutschlernenden: "${sentence}".
+Prüfe für jedes Wort, ob es wahrscheinlich ein Tippfehler oder Vokalharmonie-Fehler ist. Wenn ja, setze "possibleTypo": true und gib 1 bis 3 wahrscheinliche Korrekturen in "suggestions" an (jeweils mit "word", "root", "rootMeaning" und "meaning").
+Antworte NUR als gültiges JSON ohne Markdown:
+{
+  "translation": "natürliche deutsche Satzübersetzung",
+  "words": [
+    {
+      "word": "Originalwort",
+      "root": "Wortstamm",
+      "rootMeaning": "deutsche Grundbedeutung",
+      "meaning": "Bedeutung im Satzkontext",
+      "possibleTypo": false,
+      "suggestions": [
+        { "word": "arkadaş", "root": "arkadaş", "rootMeaning": "Freund", "meaning": "Freund" }
+      ],
+      "suffixes": [{"text": "-lar", "role": "Plural"}]
+    }
+  ]
+}`;
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      }
+    );
+    if (!res.ok) throw new Error("API-Fehler: " + res.status);
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    const parsed = JSON.parse(text);
+    parsed.words = (parsed.words || []).map(w => ({ ...w, confident: true }));
+    return parsed;
+  }
+
+  async function analyze() {
+    const sentence = document.getElementById("inputText").value.trim();
+    if (!sentence) return;
+
+    const btn = document.getElementById("analyzeBtn");
+    const status = document.getElementById("statusMsg");
+    btn.disabled = true;
+
+    const cache = Sync.loadCache();
+    const apiKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
+    const model = localStorage.getItem(STORAGE_KEYS.model) || DEFAULT_MODEL;
+    const forceAi = localStorage.getItem(STORAGE_KEYS.forceAi) === "1";
+
+    try {
+      const offline = Parser.analyzeOfflineSentence(sentence, {
+        coreDict: CORE_DICT,
+        learnedDict: Sync.loadLearnedDict(),
+        typoMap: Sync.loadTypoMap()
+      });
+      const needsAi = forceAi || !offline.confident;
+      let result;
+
+      if (!needsAi) {
+        result = offline;
+        Sync.recordLearnedSuffixes(result.words);
+        status.textContent = "Offline vollständig verstanden (0 API-Calls).";
+      } else if (cache[sentence]) {
+        result = cache[sentence];
+        Sync.recordLearnedSuffixes(result.words);
+        status.textContent = "Lücke im Parser – aus Satz-Cache geladen (0 API-Calls).";
+      } else if (apiKey) {
+        status.textContent = `Lücke (${offline.unknownWords.join(", ")}) → frage ${model}...`;
+        result = await analyzeWithGemini(sentence, apiKey, model);
+        cache[sentence] = result;
+        Sync.saveCache(cache);
+        Sync.saveLearnedWords(result.words);
+        Sync.recordLearnedSuffixes(result.words);
+        renderVocab();
+        Sync.pushAllToGist().catch(() => {});
+        status.textContent = "KI-Fallback genutzt & in Gist synchronisiert.";
+      } else {
+        result = offline;
+        Sync.recordLearnedSuffixes(result.words);
+        status.textContent = `Unbekannt / Fehler vermutet: ${offline.unknownWords.join(", ")} (kein API-Key).`;
+      }
+
+      renderResult(result);
+    } catch (err) {
+      status.textContent = "Fehler: " + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function acceptSuggestion(originalWord, suggestion) {
+    const learned = Sync.loadLearnedDict();
+    const cleanRoot = Parser.cleanWord(suggestion.root || suggestion.word);
+    const cleanWord = Parser.cleanWord(suggestion.word || cleanRoot);
+
+    if (cleanRoot && (suggestion.rootMeaning || suggestion.meaning)) {
+      learned[cleanRoot] = suggestion.rootMeaning || suggestion.meaning;
+    } else if (cleanWord && suggestion.meaning) {
+      learned[cleanWord] = suggestion.meaning;
+    }
+
+    // Tippfehler merken, damit er beim nächsten Mal als Tippfehler markiert bleibt
+    Sync.saveTypoMapping(originalWord, {
+      word: cleanWord,
+      root: cleanRoot,
+      rootMeaning: suggestion.rootMeaning || "",
+      meaning: suggestion.meaning || ""
+    });
+
+    // Falls der Tippfehler versehentlich im LEARNED_DICT gelandet war, dort entfernen
+    const wrongKey = Parser.cleanWord(originalWord);
+    if (wrongKey && wrongKey !== cleanRoot && wrongKey !== cleanWord && learned[wrongKey]) {
+      delete learned[wrongKey];
+    }
+
+    Sync.saveJson(STORAGE_KEYS.learnedDict, learned);
+    renderVocab();
+    Sync.pushAllToGist().catch(() => {});
+
+    const status = document.getElementById("statusMsg");
+    status.textContent = `"${originalWord}" als Tippfehler zu "${cleanWord}" verknüpft & synchronisiert.`;
+  }
+
+  function renderResult(data) {
+    document.getElementById("resultArea").style.display = "block";
+    document.getElementById("fullTranslation").textContent = data.translation || "";
+    const grid = document.getElementById("wordsGrid");
+    grid.innerHTML = "";
+
+    (data.words || []).forEach(w => {
+      const hasSuggestions = Array.isArray(w.suggestions) && w.suggestions.length > 0;
+      const isTypo = w.possibleTypo === true;
+      const isUncertain = w.confident === false || isTypo;
+
+      const card = document.createElement("div");
+      card.className = "word-card" + (isUncertain ? " uncertain" : "");
+
+      if (isTypo) {
+        const badge = document.createElement("div");
+        badge.className = "typo-badge";
+        badge.textContent = w.harmonyError
+          ? "Vokalharmonie-Fehler vermutet"
+          : "Tippfehler vermutet";
+        card.appendChild(badge);
+      }
+
+      if (isTypo && hasSuggestions) {
+        const sugWrap = document.createElement("div");
+        sugWrap.className = "typo-suggestions";
+        w.suggestions.forEach(s => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "typo-btn";
+          btn.textContent = `Meintest du: ${s.word || s.root || ""}?`;
+          btn.addEventListener("click", () => acceptSuggestion(w.word || "", s));
+          sugWrap.appendChild(btn);
+        });
+        card.appendChild(sugWrap);
+      }
+
+      const title = document.createElement("div");
+      title.className = "word-title";
+      title.textContent = w.word || "";
+      card.appendChild(title);
+
+      const meaning = document.createElement("div");
+      meaning.className = "word-meaning";
+      meaning.textContent = w.meaning || "";
+      card.appendChild(meaning);
+
+      const morphList = document.createElement("div");
+      morphList.className = "morph-list";
+
+      const rootItem = document.createElement("div");
+      rootItem.className = "morph-item";
+      rootItem.innerHTML = `<span class="badge root">${escapeHtml(w.root || "")}</span><span>${escapeHtml(w.rootMeaning || "Stamm")}</span>`;
+      morphList.appendChild(rootItem);
+
+      (w.suffixes || []).forEach(s => {
+        const sufItem = document.createElement("div");
+        sufItem.className = "morph-item";
+        sufItem.innerHTML = `<span class="badge suf">${escapeHtml(s.text)}</span><span>${escapeHtml(s.role)}</span>`;
+        morphList.appendChild(sufItem);
+      });
+
+      card.appendChild(morphList);
+      grid.appendChild(card);
+    });
+  }
+
+  function bindEvents() {
+    document.getElementById("saveSettingsBtn").addEventListener("click", saveSettings);
+    document.getElementById("syncNowBtn").addEventListener("click", syncNow);
+    document.getElementById("pullOverwriteBtn").addEventListener("click", pullOverwriteFromGist);
+    document.getElementById("clearCacheBtn").addEventListener("click", clearCache);
+    document.getElementById("exportDataBtn").addEventListener("click", exportData);
+    document.getElementById("importFileInput").addEventListener("change", importData);
+
+    document.getElementById("analyzeBtn").addEventListener("click", analyze);
+    document.getElementById("vocabSearch").addEventListener("input", renderVocab);
+    document.getElementById("vocabFilter").addEventListener("change", renderVocab);
+
+    document.querySelectorAll("button.sample[data-sample]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("inputText").value = btn.getAttribute("data-sample") || "";
+        analyze();
+      });
+    });
+
+    // Enter im Textfeld löst Suche aus (Shift+Enter = Zeilenumbruch)
+    document.getElementById("inputText").addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        analyze();
+      }
+    });
+  }
+
+  async function init() {
+    const status = document.getElementById("keyStatus");
+    try {
+      bindEvents();
+
+      document.getElementById("modelName").value =
+        localStorage.getItem(STORAGE_KEYS.model) || DEFAULT_MODEL;
+      document.getElementById("forceAi").checked =
+        localStorage.getItem(STORAGE_KEYS.forceAi) === "1";
+
+      const k = localStorage.getItem(STORAGE_KEYS.apiKey);
+      const g = localStorage.getItem(STORAGE_KEYS.gistId);
+      const t = localStorage.getItem(STORAGE_KEYS.ghToken);
+      if (k) document.getElementById("apiKey").value = k;
+      if (g) document.getElementById("gistId").value = g;
+      if (t) document.getElementById("ghToken").value = t;
+
+      updateKeyStatus();
+      renderVocab();
+
+      await loadCoreDict();
+      await Sync.pullAllFromGist({ overwriteLocal: false })
+        .then(pulled => {
+          if (pulled) renderVocab();
+        })
+        .catch(err => {
+          status.textContent = "Start-Sync fehlgeschlagen: " + (err?.message || err);
+        });
+      updateKeyStatus();
+    } catch (err) {
+      status.textContent = "Init-Fehler: " + (err?.message || String(err));
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
