@@ -52,7 +52,7 @@
       padding: 16px;
       margin-bottom: 16px;
     }
-    textarea, input[type="text"], input[type="password"] {
+    textarea, input[type="text"], input[type="password"], input[type="search"], select {
       width: 100%;
       background: #0b1220;
       color: var(--text);
@@ -70,6 +70,14 @@
       align-items: center;
       margin-top: 12px;
     }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 12px;
+    }
+    .filter-row input { flex: 1 1 220px; }
+    .filter-row select { flex: 0 0 180px; }
     button, .btn-like {
       background: var(--accent);
       color: #082f49;
@@ -144,7 +152,23 @@
     .badge.root { background: var(--chip-root); color: #dbeafe; }
     .badge.suf { background: var(--chip-suf); color: #ccfbf1; }
     .status { font-size: 0.84rem; color: var(--muted); margin-top: 8px; }
-    details summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; font-weight: 600; }
+    details summary {
+      cursor: pointer;
+      color: var(--accent);
+      font-size: 0.95rem;
+      font-weight: 600;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details summary::-webkit-details-marker { display: none; }
+    details summary::after {
+      content: "▾";
+      font-size: 1rem;
+      color: var(--muted);
+    }
+    details[open] summary::after { content: "▴"; }
     .settings-box {
       margin-top: 10px;
       padding: 12px;
@@ -165,6 +189,41 @@
     .history-item:last-child { border-bottom: none; }
     .history-tr { font-weight: 600; }
     .history-de { color: var(--muted); font-size: 0.9rem; }
+    .vocab-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .vocab-item {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .vocab-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .vocab-tr { font-weight: 700; font-size: 0.95rem; }
+    .vocab-de { color: var(--muted); font-size: 0.86rem; }
+    .vocab-tag {
+      font-size: 0.7rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .vocab-tag.learned { background: #0f766e; color: #ccfbf1; }
+    .vocab-tag.core { background: #1e3a8a; color: #dbeafe; }
+    .empty-msg { color: var(--muted); font-size: 0.9rem; padding: 6px 0; }
   </style>
 </head>
 <body>
@@ -207,7 +266,7 @@
     </header>
 
     <div class="card">
-      <div class="label">Türkischer Satz</div>
+      <div class="label">Türkischer Satz (Enter = suchen, Shift+Enter = neue Zeile)</div>
       <textarea id="inputText" placeholder="z. B. Teyzem yarın eve geliyor."></textarea>
       <div class="row">
         <button id="analyzeBtn" onclick="analyze()">Übersetzen &amp; Zerlegen</button>
@@ -232,6 +291,33 @@
     <div class="card" id="historyCard" style="display:none;">
       <div class="label">Verlauf (lokal gespeichert)</div>
       <div id="historyList"></div>
+    </div>
+
+    <!-- Gelernter Wortschatz (aus-/einklappbar + Suche & Filter) -->
+    <div class="card">
+      <details id="learnedDetails">
+        <summary id="learnedSummary">Gelernter Wortschatz (0)</summary>
+        <div class="filter-row">
+          <input type="search" id="vocabSearch" placeholder="Suchen (Türkisch oder Deutsch)..." oninput="renderVocab()" />
+          <select id="vocabFilter" onchange="renderVocab()">
+            <option value="all">Alle Quellen</option>
+            <option value="learned">Nur gelernt (KI/Sync)</option>
+            <option value="core">Nur Basis-JSON</option>
+          </select>
+        </div>
+        <div id="learnedList" class="vocab-list"></div>
+      </details>
+    </div>
+
+    <!-- Komplette JSON-Library darunter -->
+    <div class="card">
+      <details id="coreDetails">
+        <summary id="coreSummary">Gesamte JSON-Library – dict-tr-core.json (0)</summary>
+        <div class="filter-row">
+          <input type="search" id="coreSearch" placeholder="In dict-tr-core.json suchen..." oninput="renderCoreDict()" />
+        </div>
+        <div id="coreList" class="vocab-list"></div>
+      </details>
     </div>
   </div>
 
@@ -312,6 +398,7 @@
         if (clean && w.meaning && (!w.suffixes || w.suffixes.length === 0)) learned[clean] = w.meaning;
       }
       localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
+      renderVocab();
     }
 
     async function loadCoreDict() {
@@ -321,6 +408,8 @@
       } catch {
         CORE_DICT = {};
       }
+      renderVocab();
+      renderCoreDict();
     }
 
     function getGistConfig() {
@@ -343,6 +432,7 @@
       const remote = JSON.parse(raw);
       const merged = { ...loadLearnedDict(), ...remote };
       localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(merged));
+      renderVocab();
       return true;
     }
 
@@ -439,6 +529,7 @@
             localStorage.setItem(HIST_KEY, JSON.stringify(parsed.history));
             renderHistory();
           }
+          renderVocab();
           document.getElementById("statusMsg").textContent = "Backup importiert.";
         } catch {
           document.getElementById("statusMsg").textContent = "Import fehlgeschlagen: ungültige JSON-Datei.";
@@ -450,6 +541,90 @@
     function setSample(txt) {
       document.getElementById("inputText").value = txt;
       analyze();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderVocab() {
+      const learned = loadLearnedDict();
+      const query = (document.getElementById("vocabSearch").value || "").trim().toLocaleLowerCase("tr-TR");
+      const filter = document.getElementById("vocabFilter").value;
+
+      const entriesMap = new Map();
+      Object.entries(CORE_DICT).forEach(([k, v]) => {
+        entriesMap.set(k, { tr: k, de: v, source: "core" });
+      });
+      Object.entries(learned).forEach(([k, v]) => {
+        entriesMap.set(k, { tr: k, de: v, source: "learned" });
+      });
+
+      const allEntries = Array.from(entriesMap.values()).sort((a, b) => a.tr.localeCompare(b.tr, "tr"));
+      const learnedCount = Object.keys(learned).length;
+      document.getElementById("learnedSummary").textContent =
+        `Gelernter Wortschatz (${learnedCount} gelernt · ${allEntries.length} gesamt)`;
+
+      const filtered = allEntries.filter(item => {
+        if (filter === "learned" && item.source !== "learned") return false;
+        if (filter === "core" && item.source !== "core") return false;
+        if (!query) return true;
+        return item.tr.toLocaleLowerCase("tr-TR").includes(query) ||
+               item.de.toLocaleLowerCase("de-DE").includes(query);
+      });
+
+      const listEl = document.getElementById("learnedList");
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty-msg">Keine Einträge für diesen Filter gefunden.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(item => `
+        <div class="vocab-item">
+          <div class="vocab-top">
+            <span class="vocab-tr">${escapeHtml(item.tr)}</span>
+            <span class="vocab-tag ${item.source}">${item.source === "learned" ? "gelernt" : "basis"}</span>
+          </div>
+          <div class="vocab-de">${escapeHtml(item.de)}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderCoreDict() {
+      const query = (document.getElementById("coreSearch").value || "").trim().toLocaleLowerCase("tr-TR");
+      const entries = Object.entries(CORE_DICT).sort((a, b) => a[0].localeCompare(b[0], "tr"));
+      document.getElementById("coreSummary").textContent =
+        `Gesamte JSON-Library – dict-tr-core.json (${entries.length})`;
+
+      const filtered = entries.filter(([tr, de]) => {
+        if (!query) return true;
+        return tr.toLocaleLowerCase("tr-TR").includes(query) ||
+               de.toLocaleLowerCase("de-DE").includes(query);
+      });
+
+      const listEl = document.getElementById("coreList");
+      if (!entries.length) {
+        listEl.innerHTML = `<div class="empty-msg">dict-tr-core.json konnte nicht geladen werden oder ist leer.</div>`;
+        return;
+      }
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty-msg">Kein Treffer in dict-tr-core.json.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(([tr, de]) => `
+        <div class="vocab-item">
+          <div class="vocab-top">
+            <span class="vocab-tr">${escapeHtml(tr)}</span>
+            <span class="vocab-tag core">json</span>
+          </div>
+          <div class="vocab-de">${escapeHtml(de)}</div>
+        </div>
+      `).join("");
     }
 
     function offlineParseWord(rawWord, learnedDict = {}) {
@@ -593,13 +768,13 @@ Antworte NUR als gültiges JSON ohne Markdown:
         const card = document.createElement("div");
         card.className = "word-card" + (isUncertain ? " uncertain" : "");
         const sufHtml = (w.suffixes || []).map(s =>
-          `<div class="morph-item"><span class="badge suf">${s.text}</span><span>${s.role}</span></div>`
+          `<div class="morph-item"><span class="badge suf">${escapeHtml(s.text)}</span><span>${escapeHtml(s.role)}</span></div>`
         ).join("");
         card.innerHTML = `
-          <div class="word-title">${w.word}</div>
-          <div class="word-meaning">${w.meaning || ""}</div>
+          <div class="word-title">${escapeHtml(w.word)}</div>
+          <div class="word-meaning">${escapeHtml(w.meaning || "")}</div>
           <div class="morph-list">
-            <div class="morph-item"><span class="badge root">${w.root}</span><span>${w.rootMeaning || "Stamm"}</span></div>
+            <div class="morph-item"><span class="badge root">${escapeHtml(w.root)}</span><span>${escapeHtml(w.rootMeaning || "Stamm")}</span></div>
             ${sufHtml}
           </div>
         `;
@@ -624,11 +799,19 @@ Antworte NUR als gültiges JSON ohne Markdown:
       card.style.display = "block";
       list.innerHTML = hist.map(h =>
         `<div class="history-item" onclick="setSample('${h.tr.replace(/'/g, "\\'")}')">
-          <div class="history-tr">${h.tr}</div>
-          <div class="history-de">${h.de}</div>
+          <div class="history-tr">${escapeHtml(h.tr)}</div>
+          <div class="history-de">${escapeHtml(h.de)}</div>
         </div>`
       ).join("");
     }
+
+    // Enter im Textfeld löst Suche aus (Shift+Enter = Zeilenumbruch)
+    document.getElementById("inputText").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        analyze();
+      }
+    });
 
     (async function init() {
       document.getElementById("modelName").value = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
@@ -641,6 +824,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
       if (t) document.getElementById("ghToken").value = t;
       updateKeyStatus();
       renderHistory();
+      renderVocab();
       await loadCoreDict();
       pullLearnedFromGist().then(() => updateKeyStatus()).catch(() => {});
     })();
