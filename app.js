@@ -522,8 +522,13 @@
     currentMode = mode === "de-tr" ? "de-tr" : "tr-de";
     const isDeTr = currentMode === "de-tr";
 
-    document.getElementById("modeTrDeBtn").classList.toggle("active", !isDeTr);
-    document.getElementById("modeDeTrBtn").classList.toggle("active", isDeTr);
+    document.getElementById("modeTrDeBtn")?.classList.toggle("active", !isDeTr);
+    document.getElementById("modeDeTrBtn")?.classList.toggle("active", isDeTr);
+
+    const phrasesCard = document.getElementById("phrasesCard");
+    if (phrasesCard) {
+      phrasesCard.style.display = isDeTr ? "block" : "none";
+    }
 
     document.getElementById("inputLabel").textContent = isDeTr
       ? "Deutscher Satz (Enter = natürlich ins Türkische übersetzen, Shift+Enter = neue Zeile)"
@@ -967,5 +972,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
     }
   }
 
-  document.addEventListener("DOMContentLoaded", init);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 })();
