@@ -336,11 +336,16 @@
 
   <script>
     const CORE_DICT_URL = "./dict-tr-core.json";
-    const GIST_FILE = "learned-words.json";
+    const GIST_FILES = {
+      learned: "learned-words.json",
+      typos: "typo-map.json",
+      suffixes: "learned-suffixes.json"
+    };
 
     const CACHE_KEY = "wortblick_tr_cache_v1";
     const LEARNED_DICT_KEY = "wortblick_tr_learned_dict_v1";
     const TYPO_MAP_KEY = "wortblick_tr_typo_map_v1";
+    const LEARNED_SUFFIXES_KEY = "wortblick_tr_learned_suffixes_v1";
     const API_KEY_STORE = "wortblick_tr_apikey";
     const MODEL_STORE = "wortblick_tr_model";
     const FORCE_AI_STORE = "wortblick_tr_force_ai";
@@ -397,10 +402,13 @@
       { s: "ı", parts: [["-ı", "Akkusativ (oder Poss. 3. Sg.)"]] }
     ];
 
-    function loadTypoMap() {
-      return loadJson(TYPO_MAP_KEY, {});
+    function loadJson(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
     }
-    
+    function loadLearnedDict() { return loadJson(LEARNED_DICT_KEY, {}); }
+    function loadTypoMap() { return loadJson(TYPO_MAP_KEY, {}); }
+    function loadLearnedSuffixes() { return loadJson(LEARNED_SUFFIXES_KEY, {}); }
+
     function saveTypoMapping(wrongWord, suggestion) {
       const wrongKey = (wrongWord || "").toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
       if (!wrongKey || !suggestion) return;
@@ -414,10 +422,25 @@
       localStorage.setItem(TYPO_MAP_KEY, JSON.stringify(map));
     }
 
-    function loadJson(key, fallback) {
-      try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
+    function recordLearnedSuffixes(words) {
+      const store = loadLearnedSuffixes();
+      for (const w of words || []) {
+        const wordText = (w.word || "").trim();
+        for (const s of w.suffixes || []) {
+          const key = (s.text || "").trim();
+          if (!key) continue;
+          if (!store[key]) {
+            store[key] = { role: s.role || "", count: 0, examples: [] };
+          }
+          store[key].count += 1;
+          if (s.role && !store[key].role) store[key].role = s.role;
+          if (wordText && !store[key].examples.includes(wordText)) {
+            store[key].examples = [wordText, ...store[key].examples].slice(0, 5);
+          }
+        }
+      }
+      localStorage.setItem(LEARNED_SUFFIXES_KEY, JSON.stringify(store));
     }
-    function loadLearnedDict() { return loadJson(LEARNED_DICT_KEY, {}); }
 
     function saveLearnedWords(words) {
       const learned = loadLearnedDict();
@@ -448,7 +471,13 @@
       };
     }
 
-    async function pullLearnedFromGist() {
+    function parseGistJson(data, filename) {
+      const raw = data.files?.[filename]?.content;
+      if (!raw) return {};
+      try { return JSON.parse(raw); } catch { return {}; }
+    }
+
+    async function pullAllFromGist() {
       const { gistId, token } = getGistConfig();
       if (!gistId || !token) return false;
       const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
@@ -456,19 +485,36 @@
       });
       if (!res.ok) throw new Error("Gist-Pull HTTP " + res.status);
       const data = await res.json();
-      const raw = data.files?.[GIST_FILE]?.content;
-      if (!raw) return true;
-      const remote = JSON.parse(raw);
-      const merged = { ...loadLearnedDict(), ...remote };
-      localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(merged));
+
+      const remoteLearned = parseGistJson(data, GIST_FILES.learned);
+      const remoteTypos = parseGistJson(data, GIST_FILES.typos);
+      const remoteSuffixes = parseGistJson(data, GIST_FILES.suffixes);
+
+      localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify({ ...remoteLearned, ...loadLearnedDict() }));
+      localStorage.setItem(TYPO_MAP_KEY, JSON.stringify({ ...remoteTypos, ...loadTypoMap() }));
+
+      const localSuffixes = loadLearnedSuffixes();
+      const mergedSuffixes = { ...remoteSuffixes };
+      for (const [k, v] of Object.entries(localSuffixes)) {
+        const prev = mergedSuffixes[k];
+        if (!prev) {
+          mergedSuffixes[k] = v;
+        } else {
+          mergedSuffixes[k] = {
+            role: v.role || prev.role || "",
+            count: Math.max(prev.count || 0, v.count || 0),
+            examples: Array.from(new Set([...(v.examples || []), ...(prev.examples || [])])).slice(0, 5)
+          };
+        }
+      }
+      localStorage.setItem(LEARNED_SUFFIXES_KEY, JSON.stringify(mergedSuffixes));
       renderVocab();
       return true;
     }
 
-    async function pushLearnedToGist() {
+    async function pushAllToGist() {
       const { gistId, token } = getGistConfig();
       if (!gistId || !token) return false;
-      const content = JSON.stringify(loadLearnedDict(), null, 2);
       const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
         method: "PATCH",
         headers: {
@@ -476,7 +522,13 @@
           Accept: "application/vnd.github+json",
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ files: { [GIST_FILE]: { content } } })
+        body: JSON.stringify({
+          files: {
+            [GIST_FILES.learned]: { content: JSON.stringify(loadLearnedDict(), null, 2) },
+            [GIST_FILES.typos]: { content: JSON.stringify(loadTypoMap(), null, 2) },
+            [GIST_FILES.suffixes]: { content: JSON.stringify(loadLearnedSuffixes(), null, 2) }
+          }
+        })
       });
       if (!res.ok) throw new Error("Gist-Push HTTP " + res.status);
       return true;
@@ -491,10 +543,12 @@
       }
       status.textContent = "Synchronisiere mit GitHub Gist...";
       try {
-        await pullLearnedFromGist();
-        await pushLearnedToGist();
-        const count = Object.keys(loadLearnedDict()).length;
-        status.textContent = `Gist synchronisiert (${count} gelernte Wörter).`;
+        await pullAllFromGist();
+        await pushAllToGist();
+        const wCount = Object.keys(loadLearnedDict()).length;
+        const tCount = Object.keys(loadTypoMap()).length;
+        const sCount = Object.keys(loadLearnedSuffixes()).length;
+        status.textContent = `Sync OK (${wCount} Wörter · ${tCount} Typos · ${sCount} Suffixe).`;
       } catch (err) {
         status.textContent = "Sync-Fehler: " + (err?.message || String(err));
       }
@@ -518,26 +572,28 @@
       const forceAi = document.getElementById("forceAi").checked;
       const gistId = document.getElementById("gistId").value.trim();
       const token = document.getElementById("ghToken").value.trim();
-    
+
       localStorage.setItem(MODEL_STORE, m);
       localStorage.setItem(FORCE_AI_STORE, forceAi ? "1" : "0");
       if (k) localStorage.setItem(API_KEY_STORE, k); else localStorage.removeItem(API_KEY_STORE);
       if (gistId) localStorage.setItem(GIST_ID_STORE, gistId); else localStorage.removeItem(GIST_ID_STORE);
       if (token) localStorage.setItem(GH_TOKEN_STORE, token); else localStorage.removeItem(GH_TOKEN_STORE);
-    
+
       updateKeyStatus();
       document.getElementById("keyStatus").textContent += " · Gespeichert";
     }
 
     function clearCache() {
       localStorage.removeItem(CACHE_KEY);
-      document.getElementById("statusMsg").textContent = "Satz-Cache geleert (gelernte Wörter bleiben).";
+      document.getElementById("statusMsg").textContent = "Satz-Cache geleert (gelernte Wörter, Typos & Suffixe bleiben).";
     }
 
     function exportData() {
       const payload = {
         cache: loadJson(CACHE_KEY, {}),
-        learnedDict: loadLearnedDict()
+        learnedDict: loadLearnedDict(),
+        typoMap: loadTypoMap(),
+        learnedSuffixes: loadLearnedSuffixes()
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -557,6 +613,8 @@
           const parsed = JSON.parse(reader.result);
           if (parsed.cache) localStorage.setItem(CACHE_KEY, JSON.stringify({ ...loadJson(CACHE_KEY, {}), ...parsed.cache }));
           if (parsed.learnedDict) localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify({ ...loadLearnedDict(), ...parsed.learnedDict }));
+          if (parsed.typoMap) localStorage.setItem(TYPO_MAP_KEY, JSON.stringify({ ...loadTypoMap(), ...parsed.typoMap }));
+          if (parsed.learnedSuffixes) localStorage.setItem(LEARNED_SUFFIXES_KEY, JSON.stringify({ ...loadLearnedSuffixes(), ...parsed.learnedSuffixes }));
           renderVocab();
           document.getElementById("statusMsg").textContent = "Backup importiert.";
         } catch {
@@ -633,7 +691,7 @@
         .replace(/ş/g, "s")
         .replace(/ü/g, "u");
     }
-    
+
     function buildAsciiIndex(dict) {
       const index = {};
       for (const key of Object.keys(dict)) {
@@ -643,14 +701,13 @@
       return index;
     }
 
-
     function offlineParseWord(rawWord, learnedDict = {}) {
       const w = rawWord.toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
       if (!w) return null;
-    
+
       const fullDict = { ...CORE_DICT, ...learnedDict };
       const typoMap = loadTypoMap();
-    
+
       if (typoMap[w]) {
         const sug = typoMap[w];
         return {
@@ -666,13 +723,9 @@
         };
       }
 
-      const w = rawWord.toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
-      if (!w) return null;
-    
-      const fullDict = { ...CORE_DICT, ...learnedDict };
       const asciiIndex = buildAsciiIndex(fullDict);
       const wNorm = normalizeTrAscii(w);
-    
+
       // 1. Exakter Treffer
       if (fullDict[w]) {
         return { word: rawWord, root: w, rootMeaning: fullDict[w], meaning: fullDict[w], suffixes: [], confident: true };
@@ -692,13 +745,13 @@
       if (SPECIAL_WORDS[w]) {
         return { word: rawWord, ...SPECIAL_WORDS[w] };
       }
-    
+
       // 3. Suffix-Suche (exakt & ASCII)
       let stem = w;
       let foundSuffixes = [];
       let matchedDictStem = false;
       let matchedRootKey = "";
-    
+
       for (const s of SUFFIXES) {
         const sNorm = normalizeTrAscii(s.s);
         if ((stem.endsWith(s.s) || wNorm.endsWith(sNorm)) && stem.length - s.s.length >= 2) {
@@ -745,24 +798,24 @@
 
     async function analyzeWithGemini(sentence, apiKey, model) {
       const prompt = `Analysiere diesen türkischen Satz für einen Deutschlernenden: "${sentence}".
-      Prüfe für jedes Wort, ob es wahrscheinlich ein Tippfehler ist. Wenn ja, setze "possibleTypo": true und gib 1 bis 3 wahrscheinliche Korrekturen in "suggestions" an (jeweils mit "word", "root", "rootMeaning" und "meaning").
-      Antworte NUR als gültiges JSON ohne Markdown:
-      {
-        "translation": "natürliche deutsche Satzübersetzung",
-        "words": [
-          {
-            "word": "Originalwort",
-            "root": "Wortstamm",
-            "rootMeaning": "deutsche Grundbedeutung",
-            "meaning": "Bedeutung im Satzkontext",
-            "possibleTypo": false,
-            "suggestions": [
-              { "word": "arkadaş", "root": "arkadaş", "rootMeaning": "Freund", "meaning": "Freund" }
-            ],
-            "suffixes": [{"text": "-lar", "role": "Plural"}]
-          }
-        ]
-      }`;
+Prüfe für jedes Wort, ob es wahrscheinlich ein Tippfehler ist. Wenn ja, setze "possibleTypo": true und gib 1 bis 3 wahrscheinliche Korrekturen in "suggestions" an (jeweils mit "word", "root", "rootMeaning" und "meaning").
+Antworte NUR als gültiges JSON ohne Markdown:
+{
+  "translation": "natürliche deutsche Satzübersetzung",
+  "words": [
+    {
+      "word": "Originalwort",
+      "root": "Wortstamm",
+      "rootMeaning": "deutsche Grundbedeutung",
+      "meaning": "Bedeutung im Satzkontext",
+      "possibleTypo": false,
+      "suggestions": [
+        { "word": "arkadaş", "root": "arkadaş", "rootMeaning": "Freund", "meaning": "Freund" }
+      ],
+      "suffixes": [{"text": "-lar", "role": "Plural"}]
+    }
+  ]
+}`;
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -798,9 +851,11 @@
 
         if (!needsAi) {
           result = offline;
+          recordLearnedSuffixes(result.words);
           status.textContent = "Offline vollständig verstanden (0 API-Calls).";
         } else if (cache[sentence]) {
           result = cache[sentence];
+          recordLearnedSuffixes(result.words);
           status.textContent = "Lücke im Parser – aus Satz-Cache geladen (0 API-Calls).";
         } else if (apiKey) {
           status.textContent = `Lücke (${offline.unknownWords.join(", ")}) → frage ${model}...`;
@@ -808,10 +863,12 @@
           cache[sentence] = result;
           localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
           saveLearnedWords(result.words);
-          pushLearnedToGist().catch(() => {});
-          status.textContent = `KI-Fallback genutzt & in Gist-Wörterbuch gespeichert.`;
+          recordLearnedSuffixes(result.words);
+          pushAllToGist().catch(() => {});
+          status.textContent = "KI-Fallback genutzt & in Gist synchronisiert.";
         } else {
           result = offline;
+          recordLearnedSuffixes(result.words);
           status.textContent = `Unbekannt: ${offline.unknownWords.join(", ")} (kein API-Key).`;
         }
 
@@ -827,32 +884,30 @@
       const learned = loadLearnedDict();
       const cleanRoot = (root || word || "").toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
       const cleanWord = (word || cleanRoot).toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
-    
+
       if (cleanRoot && (rootMeaning || meaning)) {
         learned[cleanRoot] = rootMeaning || meaning;
       } else if (cleanWord && meaning) {
         learned[cleanWord] = meaning;
       }
-      localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
-    
+
       // Tippfehler merken, damit er beim nächsten Mal als Tippfehler markiert bleibt
       saveTypoMapping(originalWord, { word: cleanWord, root: cleanRoot, rootMeaning, meaning });
-    
+
       // Falls der Tippfehler versehentlich im LEARNED_DICT gelandet war, dort entfernen
       const wrongKey = (originalWord || "").toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
       if (wrongKey && wrongKey !== cleanRoot && wrongKey !== cleanWord && learned[wrongKey]) {
         delete learned[wrongKey];
-        localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
       }
-    
+
+      localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
       renderVocab();
-      pushLearnedToGist().catch(() => {});
-    
+      pushAllToGist().catch(() => {});
+
       const status = document.getElementById("statusMsg");
-      status.textContent = `"${originalWord}" als Tippfehler zu "${cleanWord}" verknüpft (${cleanRoot} im Wörterbuch).`;
+      status.textContent = `"${originalWord}" als Tippfehler zu "${cleanWord}" verknüpft & synchronisiert.`;
     }
 
-    
     function renderResult(data) {
       document.getElementById("resultArea").style.display = "block";
       document.getElementById("fullTranslation").textContent = data.translation || "";
@@ -863,7 +918,7 @@
         const isUncertain = w.confident === false || isTypo;
         const card = document.createElement("div");
         card.className = "word-card" + (isUncertain ? " uncertain" : "");
-    
+
         const typoHtml = isTypo ? `
           <div class="typo-badge">Tippfehler vermutet</div>
           <div class="typo-suggestions">
@@ -876,11 +931,11 @@
             }).join("")}
           </div>
         ` : "";
-    
+
         const sufHtml = (w.suffixes || []).map(s =>
           `<div class="morph-item"><span class="badge suf">${escapeHtml(s.text)}</span><span>${escapeHtml(s.role)}</span></div>`
         ).join("");
-    
+
         card.innerHTML = `
           ${typoHtml}
           <div class="word-title">${escapeHtml(w.word)}</div>
@@ -893,7 +948,6 @@
         grid.appendChild(card);
       });
     }
-
 
     // Enter im Textfeld löst Suche aus (Shift+Enter = Zeilenumbruch)
     document.getElementById("inputText").addEventListener("keydown", (e) => {
@@ -916,9 +970,9 @@
         if (t) document.getElementById("ghToken").value = t;
         updateKeyStatus();
         renderVocab();
-    
+
         await loadCoreDict();
-        await pullLearnedFromGist().catch((err) => {
+        await pullAllFromGist().catch((err) => {
           status.textContent = "Start-Sync fehlgeschlagen: " + (err?.message || err);
         });
         updateKeyStatus();
@@ -926,6 +980,7 @@
         status.textContent = "Init-Fehler: " + (err?.message || String(err));
       }
     })();
-  </script>
+</script>
+
 </body>
 </html>
