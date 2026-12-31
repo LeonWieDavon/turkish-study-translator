@@ -22,6 +22,10 @@
       --chip-suf: #0f766e;
     }
     * { box-sizing: border-box; }
+    html {
+      overflow-y: scroll;
+      scrollbar-gutter: stable;
+    }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -299,12 +303,37 @@
       border-color: var(--accent);
     }
     .side-scroll {
-      max-height: calc(100vh - 220px);
+      max-height: calc(100vh - 240px);
       overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding-right: 2px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .side-scroll::-webkit-scrollbar {
+      display: none;
+    }
+    .grammar-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .grammar-cat {
+      font-size: 0.68rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-weight: 700;
+      text-transform: uppercase;
+      background: var(--card-2);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .grammar-item.from-session .grammar-cat {
+      background: rgba(245, 158, 11, 0.2);
+      color: var(--warn);
     }
     .suffix-item, .grammar-item {
       background: #0b1220;
@@ -410,6 +439,15 @@
             <div id="suffixList" class="side-scroll"></div>
           </div>
           <div id="grammarTab" style="display:none;">
+            <select id="grammarCategory" style="margin-bottom:8px;">
+              <option value="all">Alle Kategorien</option>
+              <option value="konjugation">Konjugation &amp; Zeiten</option>
+              <option value="kasus">Fälle (Kasus)</option>
+              <option value="harmonie">Vokal- &amp; Konsonantenharmonie</option>
+              <option value="possessiv">Possessiv &amp; Plural</option>
+              <option value="gelernt">Gelernte Hinweise (KI)</option>
+            </select>
+            <input type="search" id="grammarSearch" placeholder="Regel suchen..." style="margin-bottom:8px;" />
             <div id="grammarList" class="side-scroll"></div>
           </div>
         </div>

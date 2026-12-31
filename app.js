@@ -15,36 +15,98 @@
 
   let CORE_DICT = {};
 
+  const GRAMMAR_CATEGORY_LABELS = {
+    konjugation: "Konjugation",
+    kasus: "Kasus",
+    harmonie: "Harmonie",
+    possessiv: "Possessiv",
+    gelernt: "Gelernt"
+  };
+
   const CORE_GRAMMAR_RULES = [
     {
+      category: "konjugation",
+      title: "Verlaufsform Präsens (-(ı/i/u/ü)yor)",
+      desc: "Bindevokal nach 4-facher Harmonie; Personalendungen danach immer mit u/o (-um, -sun, -, -uz, -sunuz, -lar).",
+      example: "geliyorum · seviyorsun · okuyorlar"
+    },
+    {
+      category: "konjugation",
+      title: "Bestimmte Vergangenheit (-dı/-di/-du/-dü)",
+      desc: "4-fache Vokalharmonie; nach f,s,t,k,ç,ş,h,p wird d zu t (-tı/-ti/-tu/-tü). Personalendungen: -m, -n, -, -k, -nız, -lar.",
+      example: "aldım · geldin · gitti · gördük"
+    },
+    {
+      category: "konjugation",
+      title: "Zukunft / Futur (-(y)acak / -(y)ecek)",
+      desc: "2-fache Vokalharmonie (a/e). Vor Vokal-Personalendungen wird k zu ğ erweicht (-acağım / -eceğim).",
+      example: "geleceğim · yapacaksın · alacaklar"
+    },
+    {
+      category: "konjugation",
+      title: "Verneinung bei Verben (-ma / -me)",
+      desc: "Steht direkt nach dem Verbstamm (2-fache Harmonie). Vor -yor verengt sich a/e zu ı/i/u/ü (-mıyor/-miyor/-muyor/-müyor).",
+      example: "gelmedim · bilmiyorum · gitmeyeceğim"
+    },
+    {
+      category: "kasus",
+      title: "Akkusativ (-ı/-i/-u/-ü) – direktes Objekt",
+      desc: "Markiert bestimmte direkte Objekte (z. B. bei sevmek, görmek, bilmek). Nach Vokal mit Bindekonsonant y (-yı/-yi/-yu/-yü).",
+      example: "Onu seviyorum · Kitabı aldım · Seni görüyorum"
+    },
+    {
+      category: "kasus",
+      title: "Dativ (-a/-e) – Richtung / Empfänger",
+      desc: "Antwortet auf „wohin?“ oder „wem?“ (z. B. bei gitmek, gelmek, vermek). Nach Vokal mit y (-ya/-ye).",
+      example: "Eve gidiyorum · Ona kitap verdim"
+    },
+    {
+      category: "kasus",
+      title: "Lokativ (-da/-de) & Ablativ (-dan/-den)",
+      desc: "Lokativ = Ort (in/an/bei), Ablativ = Herkunft (aus/von). Nach f,s,t,k,ç,ş,h,p wird d zu t (-ta/-te, -tan/-ten).",
+      example: "evde · okuldan · kitapta · işten"
+    },
+    {
+      category: "kasus",
+      title: "Genitiv (-(n)ın / -(n)in / -(n)un / -(n)ün)",
+      desc: "Zeigt Besitz („wessen?“). 4-fache Vokalharmonie; nach Vokal mit Bindekonsonant n.",
+      example: "arkadaşın evi · annenin kitabı"
+    },
+    {
+      category: "harmonie",
       title: "Große Vokalharmonie (2-fach: a / e)",
       desc: "Nach Hinterzungenvokal (a, ı, o, u) folgt a; nach Vorderzungenvokal (e, i, ö, ü) folgt e.",
       example: "arkadaş → arkadaşlar · ev → evler"
     },
     {
+      category: "harmonie",
       title: "Kleine Vokalharmonie (4-fach: ı / i / u / ü)",
-      desc: "a/ı → ı · e/i → i · o/u → u · ö/ü → ü (z. B. Possessiv, Akkusativ, Vergangenheit).",
+      desc: "a/ı → ı · e/i → i · o/u → u · ö/ü → ü (z. B. Possessiv, Akkusativ, Vergangenheit, -yor).",
       example: "arkadaşım · evim · okulum · gözüm"
     },
     {
-      title: "Akkusativ vs. Dativ (Kasus)",
-      desc: "Direktes Objekt (z. B. bei sevmek, görmek) steht im Akkusativ (-ı/-i/-u/-ü); Richtung/Empfänger (z. B. gitmek, vermek) im Dativ (-a/-e).",
-      example: "Onu seviyorum (Akk.) · Eve gidiyorum (Dat.)"
+      category: "harmonie",
+      title: "Konsonantenangleichung (Fıstıkçı Şahap)",
+      desc: "Endet ein Stamm auf f, s, t, k, ç, ş, h, p, werden anlautende d/c/g im Suffix stimmlos zu t/ç/k.",
+      example: "kitap + da → kitapta · arkadaş + dan → arkadaştan"
     },
     {
-      title: "Lokativ & Ablativ (-da/-de · -dan/-den)",
-      desc: "Lokativ = Ort (in/an/bei), Ablativ = Herkunft (aus/von). Nach f, s, t, k, ç, ş, h, p wird d zu t.",
-      example: "evde · okuldan · kitapta"
+      category: "harmonie",
+      title: "Konsonantenerweichung (p, ç, t, k → b, c, d, ğ)",
+      desc: "Folgt auf p, ç, t, k ein Vokal-Suffix, werden diese meist erweicht (Ausnahmen bei kurzen/Fremdwörtern).",
+      example: "kitap + ı → kitabı · ağaç + a → ağaca"
     },
     {
-      title: "Verlaufsform Präsens (-(ı/i/u/ü)yor)",
-      desc: "Bindevokal richtet sich nach 4-facher Harmonie; Personalendungen danach immer mit u/o (-um, -sun, -uz, -lar).",
-      example: "geliyorum · seviyorsun · okuyorlar"
+      category: "possessiv",
+      title: "Plural (-lar / -ler)",
+      desc: "2-fache Vokalharmonie. Nach Zahlen steht im Türkischen KEIN Plural-Suffix.",
+      example: "arkadaşlar · evler · iki kitap (nicht kitaplar)"
     },
     {
-      title: "Possessiv 1. Person Singular (-(ı/i/u/ü)m)",
-      desc: "Nach Konsonant mit Bindevokal (-ım/-im/-um/-üm), nach Vokal nur -m.",
-      example: "arkadaşım · teyzem · babam"
+      category: "possessiv",
+      title: "Possessivendungen (mein, dein, sein/ihr ...)",
+      desc: "1. Sg. -(ı)m · 2. Sg. -(ı)n · 3. Sg. -(s)ı · 1. Pl. -(ı)mız · 2. Pl. -(ı)nız · 3. Pl. -ları/-leri (4-fache Harmonie).",
+      example: "arkadaşım · teyzem · evimiz · arabası"
     }
   ];
 
@@ -303,6 +365,11 @@
     const listEl = document.getElementById("grammarList");
     if (!listEl) return;
 
+    const category = document.getElementById("grammarCategory")?.value || "all";
+    const query = (document.getElementById("grammarSearch")?.value || "")
+      .trim()
+      .toLocaleLowerCase("de-DE");
+
     // Gesammelte Grammatik-Hinweise aus dem Satz-Cache (z. B. Kasusfehler von der KI)
     const cache = Sync.loadCache();
     const seenReasons = new Set();
@@ -314,37 +381,46 @@
           seenReasons.add(w.errorReason);
           const corr = w.suggestions?.[0]?.word;
           learnedNotes.push({
+            category: "gelernt",
+            fromSession: true,
             title: corr ? `${w.word} → ${corr}` : (w.word || "Hinweis"),
             desc: w.errorReason,
-            example: sentence
+            example: `Satz: ${sentence}`
           });
         }
       });
     });
 
-    const notesHtml = learnedNotes
+    const allItems = [...learnedNotes, ...CORE_GRAMMAR_RULES];
+    const filtered = allItems.filter(item => {
+      if (category !== "all" && item.category !== category) return false;
+      if (!query) return true;
+      return (
+        item.title.toLocaleLowerCase("de-DE").includes(query) ||
+        item.desc.toLocaleLowerCase("de-DE").includes(query) ||
+        item.example.toLocaleLowerCase("tr-TR").includes(query)
+      );
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="empty-msg">Keine Grammatikregeln für diesen Filter gefunden.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered
       .map(
-        n => `
-      <div class="grammar-item from-session">
-        <div class="grammar-title">Gelernt: ${escapeHtml(n.title)}</div>
-        <div class="grammar-desc">${escapeHtml(n.desc)}</div>
-        <div class="grammar-example">Satz: ${escapeHtml(n.example)}</div>
+        item => `
+      <div class="grammar-item${item.fromSession ? " from-session" : ""}">
+        <div class="grammar-head">
+          <div class="grammar-title">${escapeHtml(item.title)}</div>
+          <span class="grammar-cat">${escapeHtml(GRAMMAR_CATEGORY_LABELS[item.category] || item.category)}</span>
+        </div>
+        <div class="grammar-desc">${escapeHtml(item.desc)}</div>
+        <div class="grammar-example">${escapeHtml(item.example)}</div>
       </div>
     `
       )
       .join("");
-
-    const rulesHtml = CORE_GRAMMAR_RULES.map(
-      r => `
-      <div class="grammar-item">
-        <div class="grammar-title">${escapeHtml(r.title)}</div>
-        <div class="grammar-desc">${escapeHtml(r.desc)}</div>
-        <div class="grammar-example">${escapeHtml(r.example)}</div>
-      </div>
-    `
-    ).join("");
-
-    listEl.innerHTML = notesHtml + rulesHtml;
   }
 
   async function analyzeWithGemini(sentence, apiKey, model) {
@@ -590,6 +666,8 @@ Antworte NUR als gültiges JSON ohne Markdown:
     document.getElementById("vocabSearch").addEventListener("input", renderVocab);
     document.getElementById("vocabFilter").addEventListener("change", renderVocab);
     document.getElementById("suffixSearch").addEventListener("input", renderSuffixes);
+    document.getElementById("grammarCategory").addEventListener("change", renderGrammar);
+    document.getElementById("grammarSearch").addEventListener("input", renderGrammar);
 
     // Tabs im linken Dropdown (Suffixe / Grammatik)
     document.querySelectorAll(".side-tab[data-side-tab]").forEach(tabBtn => {
