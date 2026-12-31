@@ -12,19 +12,47 @@
       --bg: #0f172a;
       --card: #1e293b;
       --card-2: #273549;
+      --surface: #0b1220;
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-2: #22c55e;
       --warn: #f59e0b;
       --border: #334155;
+      --btn-text: #082f49;
       --chip-root: #1d4ed8;
+      --chip-root-text: #dbeafe;
       --chip-suf: #0f766e;
+      --chip-suf-text: #ccfbf1;
+    }
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card-2: #e2e8f0;
+      --surface: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-2: #15803d;
+      --warn: #b45309;
+      --border: #cbd5e1;
+      --btn-text: #ffffff;
+      --chip-root: #dbeafe;
+      --chip-root-text: #1e3a8a;
+      --chip-suf: #ccfbf1;
+      --chip-suf-text: #115e59;
     }
     * { box-sizing: border-box; }
     html {
+      font-size: 16px;
       overflow-y: scroll;
       scrollbar-gutter: stable;
+    }
+    html.theme-switching,
+    html.theme-switching *,
+    html.theme-switching *::before,
+    html.theme-switching *::after {
+      transition: background-color 0.42s ease, color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease !important;
     }
     body {
       margin: 0;
@@ -34,22 +62,32 @@
       line-height: 1.5;
     }
 
-    /* 3-Spalten-Layout: links Suffixe & Grammatik, Mitte Hauptbereich, rechts Einstellungen */
+    /* 3-Spalten-Layout: Überschrift oben mittig, darunter links Suffixe/Grammatik, Mitte Hauptbereich, rechts Einstellungen */
     .page-grid {
-      max-width: 1560px;
+      width: 100%;
       margin: 0 auto;
-      padding: 18px 16px 60px;
+      padding: 18px 16px 24px;
       display: grid;
-      grid-template-columns: minmax(250px, 310px) minmax(0, 880px) minmax(260px, 320px);
-      gap: 18px;
+      grid-template-columns: minmax(260px, 1fr) minmax(560px, 880px) minmax(260px, 1fr);
+      grid-template-areas:
+        ". header ."
+        "left main right";
+      gap: 14px 18px;
       align-items: start;
-      justify-content: center;
+    }
+    .page-header {
+      grid-area: header;
+      margin: 0;
     }
     .side-col {
       position: sticky;
       top: 18px;
+      min-width: 0;
     }
+    .side-left { grid-area: left; }
+    .side-right { grid-area: right; }
     .main-col {
+      grid-area: main;
       min-width: 0;
     }
     .side-dropdown {
@@ -57,6 +95,13 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 12px 14px;
+      max-height: calc(100vh - 7.5rem);
+      overflow-y: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .side-dropdown::-webkit-scrollbar {
+      display: none;
     }
     .side-panel {
       margin-top: 12px;
@@ -79,7 +124,7 @@
     }
     textarea, input[type="text"], input[type="password"], input[type="search"], select {
       width: 100%;
-      background: #0b1220;
+      background: var(--surface);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -105,7 +150,7 @@
     .filter-row select { flex: 0 0 180px; }
     button, .btn-like {
       background: var(--accent);
-      color: #082f49;
+      color: var(--btn-text);
       border: none;
       border-radius: 10px;
       padding: 10px 14px;
@@ -147,7 +192,7 @@
       margin-top: 10px;
     }
     .word-card {
-      background: #0b1220;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 12px;
@@ -174,8 +219,8 @@
       font-size: 0.78rem;
       white-space: nowrap;
     }
-    .badge.root { background: var(--chip-root); color: #dbeafe; }
-    .badge.suf { background: var(--chip-suf); color: #ccfbf1; }
+    .badge.root { background: var(--chip-root); color: var(--chip-root-text); }
+    .badge.suf { background: var(--chip-suf); color: var(--chip-suf-text); }
     .status { font-size: 0.84rem; color: var(--muted); margin-top: 8px; }
     details summary {
       cursor: pointer;
@@ -213,7 +258,7 @@
       padding-right: 4px;
     }
     .vocab-item {
-      background: #0b1220;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 8px 10px;
@@ -236,8 +281,8 @@
       font-weight: 700;
       text-transform: uppercase;
     }
-    .vocab-tag.learned { background: #0f766e; color: #ccfbf1; }
-    .vocab-tag.core { background: #1e3a8a; color: #dbeafe; }
+    .vocab-tag.learned { background: var(--chip-suf); color: var(--chip-suf-text); }
+    .vocab-tag.core { background: var(--chip-root); color: var(--chip-root-text); }
     .empty-msg { color: var(--muted); font-size: 0.86rem; padding: 6px 0; }
     .typo-badge {
       display: inline-block;
@@ -265,7 +310,7 @@
       margin: 8px 0 6px;
     }
     .typo-btn {
-      background: #0f172a;
+      background: var(--bg);
       color: var(--accent);
       border: 1px solid var(--accent);
       border-radius: 8px;
@@ -276,7 +321,7 @@
     }
     .typo-btn:hover {
       background: var(--accent);
-      color: #082f49;
+      color: var(--btn-text);
     }
 
     /* Linkes Panel: Suffixe & Grammatikregeln */
@@ -287,7 +332,7 @@
     }
     .side-tab {
       flex: 1;
-      background: #0b1220;
+      background: var(--surface);
       color: var(--muted);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -303,13 +348,16 @@
       border-color: var(--accent);
     }
     .side-scroll {
-      max-height: min(420px, calc(100vh - 350px));
+      max-height: calc(100vh - 22.5rem);
       overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 8px;
       scrollbar-width: none;
       -ms-overflow-style: none;
+    }
+    #suffixesTab .side-scroll {
+      max-height: calc(100vh - 19.5rem);
     }
     .side-scroll::-webkit-scrollbar {
       display: none;
@@ -356,7 +404,7 @@
       color: var(--warn);
     }
     .suffix-item, .grammar-item {
-      background: #0b1220;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 8px 10px;
@@ -409,10 +457,10 @@
       color: var(--warn);
     }
 
-    /* Modus-Umschalter (TR -> DE / DE -> TR) */
+    /* Modus-Umschalter (TR -> DE / DE -> TR) & Einstellungs-Segmente */
     .mode-toggle {
       display: inline-flex;
-      background: #0b1220;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 3px;
@@ -431,7 +479,31 @@
     }
     .mode-btn.active {
       background: var(--accent);
-      color: #082f49;
+      color: var(--btn-text);
+    }
+    .seg-group {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .seg-btn {
+      flex: 1;
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: var(--btn-text);
     }
     .translation-row {
       display: flex;
@@ -455,7 +527,7 @@
       padding-right: 4px;
     }
     .phrase-item {
-      background: #0b1220;
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
@@ -508,21 +580,24 @@
       .page-grid {
         grid-template-columns: 1fr 1fr;
         grid-template-areas:
+          "header header"
           "left right"
           "main main";
         gap: 10px;
       }
-      .side-left { grid-area: left; position: relative; top: 0; }
-      .side-right { grid-area: right; position: relative; top: 0; }
-      .main-col { grid-area: main; }
+      .page-header { margin-bottom: 4px; }
+      .side-left { position: relative; top: 0; }
+      .side-right { position: relative; top: 0; }
       .side-dropdown {
         position: relative;
         padding: 9px 12px;
+        max-height: none;
+        overflow: visible;
       }
       .side-dropdown[open] > .side-panel {
         position: absolute;
         top: calc(100% + 6px);
-        width: min(360px, calc(100vw - 32px));
+        width: min(460px, calc(100vw - 32px));
         background: var(--card);
         border: 1px solid var(--border);
         border-radius: 14px;
@@ -539,6 +614,11 @@
 </head>
 <body>
   <div class="page-grid">
+    <header class="page-header">
+      <h1>Wort<span>Blick</span> TR</h1>
+      <div class="subtitle">Türkisch → Deutsch · JSON-Basis + Gist-Sync · KI nur bei Lücken</div>
+    </header>
+
     <!-- Linke Seitenleiste: Gelernte Suffixe & Grammatikregeln -->
     <aside class="side-col side-left">
       <details class="side-dropdown" id="grammarDetails">
@@ -579,11 +659,6 @@
 
     <!-- Hauptbereich in der Mitte -->
     <main class="main-col">
-      <header>
-        <h1>Wort<span>Blick</span> TR</h1>
-        <div class="subtitle">Türkisch → Deutsch · JSON-Basis + Gist-Sync · KI nur bei Lücken</div>
-      </header>
-
       <div class="card">
         <div class="mode-toggle" role="tablist" aria-label="Übersetzungsrichtung">
           <button type="button" class="mode-btn active" id="modeTrDeBtn" data-mode="tr-de">Türkisch → Deutsch</button>
@@ -650,6 +725,18 @@
       <details class="side-dropdown" id="settingsDetails">
         <summary>Einstellungen &amp; Sync</summary>
         <div class="side-panel">
+          <div class="label">Design</div>
+          <div class="seg-group" role="group" aria-label="Farbschema">
+            <button type="button" class="seg-btn active" id="themeDarkBtn" data-theme-choice="dark">Dark</button>
+            <button type="button" class="seg-btn" id="themeLightBtn" data-theme-choice="light">Light</button>
+          </div>
+          <div class="label">Schriftgröße</div>
+          <div class="seg-group" role="group" aria-label="Schriftgröße">
+            <button type="button" class="seg-btn" data-font-size="14">Klein</button>
+            <button type="button" class="seg-btn active" data-font-size="16">Normal</button>
+            <button type="button" class="seg-btn" data-font-size="18">Groß</button>
+            <button type="button" class="seg-btn" data-font-size="20">XL</button>
+          </div>
           <div class="label">Gemini API-Key (nur Fallback)</div>
           <input type="password" id="apiKey" placeholder="AIza..." />
           <div class="label">Modell-ID</div>
@@ -681,8 +768,8 @@
     </aside>
   </div>
 
-  <script src="./parser.js?v=20261231-2"></script>
-  <script src="./sync.js?v=20261231-2"></script>
-  <script src="./app.js?v=20261231-2"></script>
+  <script src="./parser.js?v=20261231-4"></script>
+  <script src="./sync.js?v=20261231-4"></script>
+  <script src="./app.js?v=20261231-4"></script>
 </body>
 </html>

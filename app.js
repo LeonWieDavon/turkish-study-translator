@@ -14,10 +14,44 @@
   const { STORAGE_KEYS, DEFAULT_MODEL, CORE_DICT_URL } = Sync;
 
   const DRAFTS_KEY = "wortblick_tr_drafts_v1";
+  const THEME_KEY = "wortblick_tr_theme";
+  const FONT_SIZE_KEY = "wortblick_tr_font_size";
 
   let CORE_DICT = {};
   let currentMode = "tr-de";
   let modeDrafts = { "tr-de": "", "de-tr": "" };
+
+  let themeSwitchTimer = null;
+
+  function applyTheme(theme, animate = false) {
+    const t = theme === "light" ? "light" : "dark";
+    const root = document.documentElement;
+    if (animate && root.getAttribute("data-theme") !== t) {
+      root.classList.add("theme-switching");
+      clearTimeout(themeSwitchTimer);
+      themeSwitchTimer = setTimeout(() => {
+        root.classList.remove("theme-switching");
+      }, 460);
+    }
+    root.setAttribute("data-theme", t);
+    localStorage.setItem(THEME_KEY, t);
+    document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+      btn.classList.toggle("active", btn.getAttribute("data-theme-choice") === t);
+    });
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", t === "light" ? "#f1f5f9" : "#0f172a");
+  }
+
+  function applyFontSize(sizePx) {
+    const allowed = [14, 16, 18, 20];
+    const num = Number(sizePx);
+    const size = allowed.includes(num) ? num : 16;
+    document.documentElement.style.fontSize = size + "px";
+    localStorage.setItem(FONT_SIZE_KEY, String(size));
+    document.querySelectorAll("[data-font-size]").forEach(btn => {
+      btn.classList.toggle("active", Number(btn.getAttribute("data-font-size")) === size);
+    });
+  }
 
   function loadDrafts() {
     const saved = Sync.loadJson(DRAFTS_KEY, {});
@@ -970,6 +1004,13 @@ Antworte NUR als gültiges JSON ohne Markdown:
     document.getElementById("modeTrDeBtn").addEventListener("click", () => setMode("tr-de"));
     document.getElementById("modeDeTrBtn").addEventListener("click", () => setMode("de-tr"));
 
+    document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+      btn.addEventListener("click", () => applyTheme(btn.getAttribute("data-theme-choice"), true));
+    });
+    document.querySelectorAll("[data-font-size]").forEach(btn => {
+      btn.addEventListener("click", () => applyFontSize(btn.getAttribute("data-font-size")));
+    });
+
     document.getElementById("copyTranslationBtn").addEventListener("click", async () => {
       const text = document.getElementById("fullTranslation").textContent || "";
       if (!text) return;
@@ -1019,6 +1060,8 @@ Antworte NUR als gültiges JSON ohne Markdown:
       if (g) document.getElementById("gistId").value = g;
       if (t) document.getElementById("ghToken").value = t;
 
+      applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+      applyFontSize(localStorage.getItem(FONT_SIZE_KEY) || 16);
       loadDrafts();
       setMode("tr-de", { skipSaveCurrent: true });
       updateKeyStatus();
