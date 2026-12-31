@@ -200,10 +200,13 @@
 
   async function analyzeWithGemini(sentence, apiKey, model) {
     const prompt = `Analysiere diesen türkischen Satz für einen Deutschlernenden: "${sentence}".
-Prüfe für jedes Wort, ob es wahrscheinlich ein Tippfehler oder Vokalharmonie-Fehler ist. Wenn ja, setze "possibleTypo": true und gib 1 bis 3 wahrscheinliche Korrekturen in "suggestions" an (jeweils mit "word", "root", "rootMeaning" und "meaning").
+Prüfe für jedes Wort streng:
+1. Tippfehler oder Vokalharmonie-Fehler -> setze "possibleTypo": true.
+2. Grammatik-, Kasus- oder Kongruenzfehler im Satzkontext (z. B. falscher Fall wie Dativ "ona" statt Akkusativ "onu" bei "seviyorum", falsches Suffix oder falsche Verbform) -> setze "grammarError": true und erkläre kurz auf Deutsch in "errorReason", warum es falsch ist.
+Wenn "possibleTypo" oder "grammarError" true ist, gib 1 bis 3 korrekte Formen in "suggestions" an (jeweils mit "word", "root", "rootMeaning" und "meaning").
 Antworte NUR als gültiges JSON ohne Markdown:
 {
-  "translation": "natürliche deutsche Satzübersetzung",
+  "translation": "natürliche deutsche Satzübersetzung (bei Fehlern ggf. mit Hinweis auf die gemeinte Bedeutung)",
   "words": [
     {
       "word": "Originalwort",
@@ -211,10 +214,12 @@ Antworte NUR als gültiges JSON ohne Markdown:
       "rootMeaning": "deutsche Grundbedeutung",
       "meaning": "Bedeutung im Satzkontext",
       "possibleTypo": false,
+      "grammarError": false,
+      "errorReason": "",
       "suggestions": [
-        { "word": "arkadaş", "root": "arkadaş", "rootMeaning": "Freund", "meaning": "Freund" }
+        { "word": "onu", "root": "o", "rootMeaning": "er/sie/es", "meaning": "ihn/sie" }
       ],
-      "suffixes": [{"text": "-lar", "role": "Plural"}]
+      "suffixes": [{"text": "-u", "role": "Akkusativ"}]
     }
   ]
 }`;
@@ -291,7 +296,8 @@ Antworte NUR als gültiges JSON ohne Markdown:
     }
   }
 
-  function acceptSuggestion(originalWord, suggestion) {
+  function acceptSuggestion(originalWord, suggestion, options = {}) {
+    const isGrammarError = options.isGrammarError === true;
     const learned = Sync.loadLearnedDict();
     const cleanRoot = Parser.cleanWord(suggestion.root || suggestion.word);
     const cleanWord = Parser.cleanWord(suggestion.word || cleanRoot);
@@ -302,7 +308,23 @@ Antworte NUR als gültiges JSON ohne Markdown:
       learned[cleanWord] = suggestion.meaning;
     }
 
-    // Tippfehler merken, damit er beim nächsten Mal als Tippfehler markiert bleibt
+    const status = document.getElementById("statusMsg");
+
+    if (isGrammarError) {
+      // Kontextabhängige Grammatik-/Kasusfehler (z. B. "ona" statt "onu") NICHT in typo-map.json speichern,
+      // da das Wort in anderen Sätzen korrekt sein kann. Stattdessen im Eingabefeld korrigieren.
+      Sync.saveJson(STORAGE_KEYS.learnedDict, learned);
+      renderVocab();
+      const inputEl = document.getElementById("inputText");
+      if (inputEl && originalWord && suggestion.word) {
+        const escaped = originalWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        inputEl.value = inputEl.value.replace(new RegExp(`(^|\\s)${escaped}(?=\\s|[.,!?;:]|$)`), `$1${suggestion.word}`);
+      }
+      status.textContent = `"${originalWord}" im Satz zu "${suggestion.word || cleanWord}" korrigiert.`;
+      return;
+    }
+
+    // Echte Tippfehler merken, damit sie beim nächsten Mal als Tippfehler markiert bleiben
     Sync.saveTypoMapping(originalWord, {
       word: cleanWord,
       root: cleanRoot,
@@ -320,7 +342,6 @@ Antworte NUR als gültiges JSON ohne Markdown:
     renderVocab();
     Sync.pushAllToGist().catch(() => {});
 
-    const status = document.getElementById("statusMsg");
     status.textContent = `"${originalWord}" als Tippfehler zu "${cleanWord}" verknüpft & synchronisiert.`;
   }
 
@@ -333,21 +354,34 @@ Antworte NUR als gültiges JSON ohne Markdown:
     (data.words || []).forEach(w => {
       const hasSuggestions = Array.isArray(w.suggestions) && w.suggestions.length > 0;
       const isTypo = w.possibleTypo === true;
-      const isUncertain = w.confident === false || isTypo;
+      const isGrammarError = w.grammarError === true;
+      const hasError = isTypo || isGrammarError;
+      const isUncertain = w.confident === false || hasError;
 
       const card = document.createElement("div");
       card.className = "word-card" + (isUncertain ? " uncertain" : "");
 
-      if (isTypo) {
+      if (hasError) {
         const badge = document.createElement("div");
         badge.className = "typo-badge";
-        badge.textContent = w.harmonyError
-          ? "Vokalharmonie-Fehler vermutet"
-          : "Tippfehler vermutet";
+        if (w.harmonyError) {
+          badge.textContent = "Vokalharmonie-Fehler vermutet";
+        } else if (isGrammarError && !isTypo) {
+          badge.textContent = "Grammatik- / Kasusfehler";
+        } else {
+          badge.textContent = "Tippfehler vermutet";
+        }
         card.appendChild(badge);
       }
 
-      if (isTypo && hasSuggestions) {
+      if (w.errorReason) {
+        const reasonEl = document.createElement("div");
+        reasonEl.className = "error-reason";
+        reasonEl.textContent = w.errorReason;
+        card.appendChild(reasonEl);
+      }
+
+      if (hasError && hasSuggestions) {
         const sugWrap = document.createElement("div");
         sugWrap.className = "typo-suggestions";
         w.suggestions.forEach(s => {
@@ -355,7 +389,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
           btn.type = "button";
           btn.className = "typo-btn";
           btn.textContent = `Meintest du: ${s.word || s.root || ""}?`;
-          btn.addEventListener("click", () => acceptSuggestion(w.word || "", s));
+          btn.addEventListener("click", () =>
+            acceptSuggestion(w.word || "", s, { isGrammarError: isGrammarError && !isTypo })
+          );
           sugWrap.appendChild(btn);
         });
         card.appendChild(sugWrap);

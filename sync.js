@@ -94,7 +94,7 @@
   function saveLearnedWords(words) {
     const learned = loadLearnedDict();
     for (const w of words || []) {
-      if (w.possibleTypo) continue;
+      if (w.possibleTypo || w.grammarError) continue;
       const clean = cleanKey(w.word);
       const root = cleanKey(w.root);
       if (root && w.rootMeaning) learned[root] = w.rootMeaning;
