@@ -505,6 +505,17 @@
       background: var(--accent);
       color: var(--btn-text);
     }
+    .sub-details {
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .sub-details summary {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
     .translation-row {
       display: flex;
       justify-content: space-between;
@@ -737,39 +748,52 @@
             <button type="button" class="seg-btn" data-font-size="18">Groß</button>
             <button type="button" class="seg-btn" data-font-size="20">XL</button>
           </div>
-          <div class="label">Gemini API-Key (nur Fallback)</div>
-          <input type="password" id="apiKey" placeholder="AIza..." />
-          <div class="label">Modell-ID</div>
-          <input type="text" id="modelName" value="gemini-flash-lite-latest" />
-          <label class="checkbox-row">
-            <input type="checkbox" id="forceAi" />
-            KI immer erzwingen
-          </label>
-          <div class="label">GitHub Gist-ID</div>
-          <input type="text" id="gistId" placeholder="z. B. 8f9c..." />
-          <div class="label">GitHub Token (Gists R/W)</div>
-          <input type="password" id="ghToken" placeholder="github_pat_..." />
+          <div class="label">Zugangs-Passwort</div>
+          <input type="password" id="proxyPass" placeholder="Passwort eingeben..." />
           <div class="row">
             <button type="button" class="secondary" id="saveSettingsBtn">Speichern</button>
-            <button type="button" class="secondary" id="syncNowBtn">Jetzt syncen</button>
-            <button type="button" class="secondary" id="pullOverwriteBtn" title="Überschreibt den lokalen Speicher komplett mit dem GitHub Gist (übernimmt auch Löschungen im Gist)">Gist → Lokal</button>
-          </div>
-          <div class="row" style="margin-top:6px;">
             <button type="button" class="secondary" id="clearCacheBtn">Cache leeren</button>
-            <button type="button" class="secondary" id="exportDataBtn">Export (.json)</button>
-            <label class="btn-like secondary">
-              Import
-              <input type="file" id="importFileInput" accept=".json" style="display:none;" />
-            </label>
           </div>
           <div class="status" id="keyStatus">Initialisiere...</div>
+
+          <!-- Nur für Admin (oder lokalen Fallback ohne statische Worker-URL) sichtbar -->
+          <div id="adminControls" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
+            <div class="label">Modell-ID (Admin)</div>
+            <input type="text" id="modelName" value="gemini-flash-lite-latest" />
+            <label class="checkbox-row">
+              <input type="checkbox" id="forceAi" />
+              KI immer erzwingen
+            </label>
+            <div class="row">
+              <button type="button" class="secondary" id="syncNowBtn">Jetzt syncen</button>
+              <button type="button" class="secondary" id="pullOverwriteBtn" title="Überschreibt den lokalen Speicher komplett mit dem GitHub Gist (übernimmt auch Löschungen im Gist)">Gist → Lokal</button>
+            </div>
+            <div class="row" style="margin-top:6px;">
+              <button type="button" class="secondary" id="exportDataBtn">Export (.json)</button>
+              <label class="btn-like secondary">
+                Import
+                <input type="file" id="importFileInput" accept=".json" style="display:none;" />
+              </label>
+            </div>
+            <details class="sub-details">
+              <summary>Erweitert (Worker-URL / Direkte Keys)</summary>
+              <div class="label" style="margin-top:8px;">Worker-URL Override</div>
+              <input type="text" id="proxyUrl" placeholder="https://wortblick-proxy....workers.dev" />
+              <div class="label">Gemini API-Key</div>
+              <input type="password" id="apiKey" placeholder="AIza..." />
+              <div class="label">GitHub Gist-ID</div>
+              <input type="text" id="gistId" placeholder="z. B. 8f9c..." />
+              <div class="label">GitHub Token (Gists R/W)</div>
+              <input type="password" id="ghToken" placeholder="github_pat_..." />
+            </details>
+          </div>
         </div>
       </details>
     </aside>
   </div>
 
-  <script src="./parser.js?v=20261231-4"></script>
-  <script src="./sync.js?v=20261231-4"></script>
-  <script src="./app.js?v=20261231-4"></script>
+  <script src="./parser.js?v=20261231-6"></script>
+  <script src="./sync.js?v=20261231-6"></script>
+  <script src="./app.js?v=20261231-6"></script>
 </body>
 </html>

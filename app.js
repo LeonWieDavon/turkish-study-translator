@@ -19,7 +19,16 @@
 
   let CORE_DICT = {};
   let currentMode = "tr-de";
+  let currentRole = null; // "admin" | "guest" | null
   let modeDrafts = { "tr-de": "", "de-tr": "" };
+
+  function updateAdminVisibility() {
+    const adminEl = document.getElementById("adminControls");
+    if (!adminEl) return;
+    // Admin-Bereich zeigen, wenn als Admin angemeldet ODER wenn noch keine statische Worker-URL hinterlegt ist
+    const showAdmin = currentRole === "admin" || (!Sync.DEFAULT_PROXY_URL && currentRole !== "guest");
+    adminEl.style.display = showAdmin ? "block" : "none";
+  }
 
   let themeSwitchTimer = null;
 
@@ -196,16 +205,27 @@
     const k = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
     const m = localStorage.getItem(STORAGE_KEYS.model) || DEFAULT_MODEL;
     const forceAi = localStorage.getItem(STORAGE_KEYS.forceAi) === "1";
+    const { proxyUrl, proxyPass } = Sync.getProxyConfig();
     const { gistId, token } = Sync.getGistConfig();
-    const syncTag = (gistId && token) ? "Gist-Sync an" : "nur lokal";
+    const hasProxy = Boolean(proxyUrl && proxyPass);
     const el = document.getElementById("keyStatus");
 
+    if (hasProxy) {
+      el.textContent = forceAi
+        ? `Worker-Proxy · KI erzwungen (${m})`
+        : `Worker-Proxy + Offline-First (${m})`;
+      return;
+    }
+
+    const syncTag = (gistId && token) ? "Gist-Sync an" : "nur lokal";
     if (forceAi && k) el.textContent = `KI erzwungen (${m}) · ${syncTag}`;
     else if (k) el.textContent = `Offline-First + KI-Fallback (${m}) · ${syncTag}`;
     else el.textContent = `Nur Offline-Parser · ${syncTag}`;
   }
 
-  function saveSettings() {
+  async function saveSettings() {
+    const proxyUrl = document.getElementById("proxyUrl").value.trim().replace(/\/+$/, "");
+    const proxyPass = document.getElementById("proxyPass").value.trim();
     const k = document.getElementById("apiKey").value.trim();
     const m = document.getElementById("modelName").value.trim() || DEFAULT_MODEL;
     const forceAi = document.getElementById("forceAi").checked;
@@ -214,6 +234,13 @@
 
     localStorage.setItem(STORAGE_KEYS.model, m);
     localStorage.setItem(STORAGE_KEYS.forceAi, forceAi ? "1" : "0");
+
+    if (proxyUrl) localStorage.setItem(STORAGE_KEYS.proxyUrl, proxyUrl);
+    else localStorage.removeItem(STORAGE_KEYS.proxyUrl);
+
+    if (proxyPass) localStorage.setItem(STORAGE_KEYS.proxyPass, proxyPass);
+    else localStorage.removeItem(STORAGE_KEYS.proxyPass);
+
     if (k) localStorage.setItem(STORAGE_KEYS.apiKey, k);
     else localStorage.removeItem(STORAGE_KEYS.apiKey);
 
@@ -224,20 +251,48 @@
     else localStorage.removeItem(STORAGE_KEYS.ghToken);
 
     updateKeyStatus();
-    document.getElementById("keyStatus").textContent += " · Gespeichert";
+    const status = document.getElementById("keyStatus");
+    const effectiveProxy = Sync.getProxyConfig();
+
+    if (effectiveProxy.proxyUrl && effectiveProxy.proxyPass) {
+      status.textContent = "Gespeichert · Prüfe Verbindung...";
+      try {
+        const info = await Sync.pingProxy();
+        currentRole = info?.role || null;
+        updateAdminVisibility();
+        const roleLabel = info?.role === "admin"
+          ? (info?.gistEnabled ? "Admin · Gist-Sync an" : "Admin · nur KI")
+          : "Gast · nur KI";
+        status.textContent = `Verbunden (${roleLabel})`;
+        if (info?.role === "admin" && info?.gistEnabled) {
+          await Sync.pullAllFromGist({ overwriteLocal: false, silentGuest: true }).catch(() => {});
+          renderVocab();
+          renderSuffixes();
+          renderGrammar();
+          renderPhrases();
+        }
+      } catch (err) {
+        currentRole = null;
+        updateAdminVisibility();
+        status.textContent = "Zugang fehlgeschlagen: " + (err?.message || String(err));
+      }
+    } else {
+      currentRole = null;
+      updateAdminVisibility();
+      status.textContent += " · Gespeichert";
+    }
   }
 
   async function syncNow() {
     const status = document.getElementById("keyStatus");
-    const { gistId, token } = Sync.getGistConfig();
-    if (!gistId || !token) {
-      status.textContent = "Gist-ID oder Token fehlt (erst Speichern klicken).";
+    if (!Sync.hasSyncConfig()) {
+      status.textContent = "Worker oder Gist-ID/Token fehlt (erst Speichern klicken).";
       return;
     }
     status.textContent = "Synchronisiere mit GitHub Gist...";
     try {
-      await Sync.pullAllFromGist({ overwriteLocal: false });
-      await Sync.pushAllToGist();
+      await Sync.pullAllFromGist({ overwriteLocal: false, silentGuest: false });
+      await Sync.pushAllToGist({ silentGuest: false });
       renderVocab();
       renderSuffixes();
       renderGrammar();
@@ -254,14 +309,13 @@
 
   async function pullOverwriteFromGist() {
     const status = document.getElementById("keyStatus");
-    const { gistId, token } = Sync.getGistConfig();
-    if (!gistId || !token) {
-      status.textContent = "Gist-ID oder Token fehlt (erst Speichern klicken).";
+    if (!Sync.hasSyncConfig()) {
+      status.textContent = "Worker oder Gist-ID/Token fehlt (erst Speichern klicken).";
       return;
     }
     status.textContent = "Lade Gist-Stand (lokal überschreiben)...";
     try {
-      await Sync.pullAllFromGist({ overwriteLocal: true });
+      await Sync.pullAllFromGist({ overwriteLocal: true, silentGuest: false });
       renderVocab();
       renderSuffixes();
       renderGrammar();
@@ -657,7 +711,45 @@
     });
   }
 
-  async function translateDeToTrWithGemini(sentence, apiKey, model) {
+  async function callGeminiJson(prompt, model) {
+    const { proxyUrl, proxyPass } = Sync.getProxyConfig();
+    const apiKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
+    let res;
+
+    if (proxyUrl && proxyPass) {
+      res = await fetch(`${proxyUrl}/api/gemini`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${proxyPass}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ model, prompt })
+      });
+    } else if (apiKey) {
+      res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json" }
+          })
+        }
+      );
+    } else {
+      throw new Error("Kein Worker-Passwort und kein Gemini API-Key hinterlegt.");
+    }
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || data?.error || "API-Fehler: " + res.status);
+    }
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    return JSON.parse(text);
+  }
+
+  async function translateDeToTrWithGemini(sentence, model) {
     const prompt = `Übersetze diesen deutschen Satz in absolut natürliches, alltagstaugliches Muttersprachler-Türkisch (keine steife Wort-für-Wort-Übersetzung): "${sentence}".
 Zerlege anschließend den erzeugten türkischen Satz Wort für Wort inklusive Stamm und Suffixen für einen Deutschlernenden.
 Gib in "note" optional einen kurzen deutschen Hinweis (1 Satz), falls Muttersprachler eine besondere Wendung nutzen oder es eine höflichere/lockerere Variante gibt.
@@ -675,27 +767,13 @@ Antworte NUR als gültiges JSON ohne Markdown:
     }
   ]
 }`;
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" }
-        })
-      }
-    );
-    if (!res.ok) throw new Error("API-Fehler: " + res.status);
-    const data = await res.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const parsed = JSON.parse(text);
+    const parsed = await callGeminiJson(prompt, model);
     parsed.words = (parsed.words || []).map(w => ({ ...w, confident: true }));
     parsed.mode = "de-tr";
     return parsed;
   }
 
-  async function analyzeWithGemini(sentence, apiKey, model) {
+  async function analyzeWithGemini(sentence, model) {
     const prompt = `Analysiere diesen türkischen Satz für einen Deutschlernenden: "${sentence}".
 Prüfe für jedes Wort streng:
 1. Tippfehler oder Vokalharmonie-Fehler -> setze "possibleTypo": true.
@@ -720,21 +798,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
     }
   ]
 }`;
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" }
-        })
-      }
-    );
-    if (!res.ok) throw new Error("API-Fehler: " + res.status);
-    const data = await res.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const parsed = JSON.parse(text);
+    const parsed = await callGeminiJson(prompt, model);
     parsed.words = (parsed.words || []).map(w => ({ ...w, confident: true }));
     return parsed;
   }
@@ -749,6 +813,8 @@ Antworte NUR als gültiges JSON ohne Markdown:
 
     const cache = Sync.loadCache();
     const apiKey = localStorage.getItem(STORAGE_KEYS.apiKey) || "";
+    const { proxyUrl, proxyPass } = Sync.getProxyConfig();
+    const hasAiAccess = Boolean((proxyUrl && proxyPass) || apiKey);
     const model = localStorage.getItem(STORAGE_KEYS.model) || DEFAULT_MODEL;
     const forceAi = localStorage.getItem(STORAGE_KEYS.forceAi) === "1";
 
@@ -765,9 +831,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
             mode: "de-tr"
           };
           status.textContent = "Aus gespeicherten Sätzen geladen (0 API-Calls).";
-        } else if (apiKey) {
+        } else if (hasAiAccess) {
           status.textContent = `Übersetze ins natürliche Türkisch mit ${model}...`;
-          result = await translateDeToTrWithGemini(sentence, apiKey, model);
+          result = await translateDeToTrWithGemini(sentence, model);
           Sync.upsertSavedPhrase({
             de: sentence,
             tr: result.translation || "",
@@ -779,9 +845,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
           renderVocab();
           renderPhrases();
           Sync.pushAllToGist().catch(() => {});
-          status.textContent = "Übersetzt, in Sätzen gespeichert & mit Gist synchronisiert.";
+          status.textContent = "Übersetzt & in Sätzen gespeichert.";
         } else {
-          status.textContent = "Für Deutsch → Türkisch wird ein Gemini API-Key benötigt (noch nicht gespeichert).";
+          status.textContent = "Für Deutsch → Türkisch wird ein Worker-Passwort oder Gemini API-Key benötigt.";
           return;
         }
 
@@ -807,9 +873,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
         result = cache[sentence];
         Sync.recordLearnedSuffixes(result.words);
         status.textContent = "Lücke im Parser – aus Satz-Cache geladen (0 API-Calls).";
-      } else if (apiKey) {
+      } else if (hasAiAccess) {
         status.textContent = `Lücke (${offline.unknownWords.join(", ")}) → frage ${model}...`;
-        result = await analyzeWithGemini(sentence, apiKey, model);
+        result = await analyzeWithGemini(sentence, model);
         result.savedAt = new Date().toISOString();
         cache[sentence] = result;
         Sync.saveCache(cache);
@@ -817,11 +883,11 @@ Antworte NUR als gültiges JSON ohne Markdown:
         Sync.recordLearnedSuffixes(result.words);
         renderVocab();
         Sync.pushAllToGist().catch(() => {});
-        status.textContent = "KI-Fallback genutzt & in Gist synchronisiert.";
+        status.textContent = "KI-Fallback genutzt & gespeichert.";
       } else {
         result = offline;
         Sync.recordLearnedSuffixes(result.words);
-        status.textContent = `Unbekannt / Fehler vermutet: ${offline.unknownWords.join(", ")} (kein API-Key).`;
+        status.textContent = `Unbekannt / Fehler vermutet: ${offline.unknownWords.join(", ")} (kein Zugang konfiguriert).`;
       }
 
       renderResult(result);
@@ -1053,9 +1119,13 @@ Antworte NUR als gültiges JSON ohne Markdown:
       document.getElementById("forceAi").checked =
         localStorage.getItem(STORAGE_KEYS.forceAi) === "1";
 
+      const pUrl = localStorage.getItem(STORAGE_KEYS.proxyUrl);
+      const pPass = localStorage.getItem(STORAGE_KEYS.proxyPass);
       const k = localStorage.getItem(STORAGE_KEYS.apiKey);
       const g = localStorage.getItem(STORAGE_KEYS.gistId);
       const t = localStorage.getItem(STORAGE_KEYS.ghToken);
+      if (pUrl) document.getElementById("proxyUrl").value = pUrl;
+      if (pPass) document.getElementById("proxyPass").value = pPass;
       if (k) document.getElementById("apiKey").value = k;
       if (g) document.getElementById("gistId").value = g;
       if (t) document.getElementById("ghToken").value = t;
@@ -1064,6 +1134,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
       applyFontSize(localStorage.getItem(FONT_SIZE_KEY) || 16);
       loadDrafts();
       setMode("tr-de", { skipSaveCurrent: true });
+      updateAdminVisibility();
       updateKeyStatus();
       renderVocab();
       renderSuffixes();
@@ -1071,19 +1142,45 @@ Antworte NUR als gültiges JSON ohne Markdown:
       renderPhrases();
 
       await loadCoreDict();
-      await Sync.pullAllFromGist({ overwriteLocal: false })
-        .then(pulled => {
-          if (pulled) {
-            renderVocab();
-            renderSuffixes();
-            renderGrammar();
-            renderPhrases();
+      const { proxyUrl, proxyPass } = Sync.getProxyConfig();
+      if (proxyUrl && proxyPass) {
+        try {
+          const info = await Sync.pingProxy();
+          currentRole = info?.role || null;
+          updateAdminVisibility();
+          if (info?.role === "admin" && info?.gistEnabled) {
+            const pulled = await Sync.pullAllFromGist({ overwriteLocal: false, silentGuest: true });
+            if (pulled) {
+              renderVocab();
+              renderSuffixes();
+              renderGrammar();
+              renderPhrases();
+            }
           }
-        })
-        .catch(err => {
-          status.textContent = "Start-Sync fehlgeschlagen: " + (err?.message || err);
-        });
-      updateKeyStatus();
+          const roleLabel = info?.role === "admin"
+            ? (info?.gistEnabled ? "Admin · Gist-Sync an" : "Admin · nur KI")
+            : "Gast · nur KI";
+          status.textContent = `Verbunden (${roleLabel})`;
+        } catch (err) {
+          currentRole = null;
+          updateAdminVisibility();
+          status.textContent = "Zugang fehlgeschlagen: " + (err?.message || String(err));
+        }
+      } else {
+        await Sync.pullAllFromGist({ overwriteLocal: false, silentGuest: true })
+          .then(pulled => {
+            if (pulled) {
+              renderVocab();
+              renderSuffixes();
+              renderGrammar();
+              renderPhrases();
+            }
+          })
+          .catch(err => {
+            status.textContent = "Start-Sync fehlgeschlagen: " + (err?.message || err);
+          });
+        updateKeyStatus();
+      }
     } catch (err) {
       status.textContent = "Init-Fehler: " + (err?.message || String(err));
     }

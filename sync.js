@@ -27,10 +27,14 @@
     model: "wortblick_tr_model",
     forceAi: "wortblick_tr_force_ai",
     gistId: "wortblick_tr_gist_id",
-    ghToken: "wortblick_tr_gh_token"
+    ghToken: "wortblick_tr_gh_token",
+    proxyUrl: "wortblick_tr_proxy_url",
+    proxyPass: "wortblick_tr_proxy_pass"
   };
 
   const DEFAULT_MODEL = "gemini-flash-lite-latest";
+  // Statische Cloudflare-Worker-URL (hier als Admin einmalig eintragen, z. B. "https://wortblick-proxy.deinname.workers.dev")
+  const DEFAULT_PROXY_URL = "https://wortblick-proxy.pitu27lol.workers.dev";
 
   function loadJson(key, fallback) {
     try {
@@ -153,6 +157,35 @@
     };
   }
 
+  function getProxyConfig() {
+    const storedUrl = (localStorage.getItem(STORAGE_KEYS.proxyUrl) || "").trim();
+    const rawUrl = storedUrl || DEFAULT_PROXY_URL;
+    return {
+      proxyUrl: rawUrl.replace(/\/+$/, ""),
+      proxyPass: (localStorage.getItem(STORAGE_KEYS.proxyPass) || "").trim()
+    };
+  }
+
+  function hasSyncConfig() {
+    const { proxyUrl, proxyPass } = getProxyConfig();
+    const { gistId, token } = getGistConfig();
+    return Boolean((proxyUrl && proxyPass) || (gistId && token));
+  }
+
+  async function pingProxy() {
+    const { proxyUrl, proxyPass } = getProxyConfig();
+    if (!proxyUrl || !proxyPass) return null;
+    const res = await fetch(`${proxyUrl}/api/ping`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${proxyPass}` }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || "Proxy HTTP " + res.status);
+    }
+    return data;
+  }
+
   function parseGistJson(data, filename, fallback = {}) {
     const raw = data?.files?.[filename]?.content;
     if (!raw) return fallback;
@@ -228,13 +261,33 @@
 
   async function pullAllFromGist(options = {}) {
     const overwriteLocal = options.overwriteLocal === true;
+    const silentGuest = options.silentGuest === true;
+    const { proxyUrl, proxyPass } = getProxyConfig();
     const { gistId, token } = getGistConfig();
-    if (!gistId || !token) return false;
 
-    const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
-    });
-    if (!res.ok) throw new Error("Gist-Pull HTTP " + res.status);
+    let res;
+    if (proxyUrl && proxyPass) {
+      res = await fetch(`${proxyUrl}/api/gist`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${proxyPass}` }
+      });
+      if (res.status === 403) {
+        if (silentGuest) return false;
+        throw new Error("Im Gast-Modus ist der Gist-Sync deaktiviert.");
+      }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || "Worker-Gist-Pull HTTP " + res.status);
+      }
+    } else if (gistId && token) {
+      res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
+      });
+      if (!res.ok) throw new Error("Gist-Pull HTTP " + res.status);
+    } else {
+      return false;
+    }
+
     const data = await res.json();
 
     const remoteData = {
@@ -259,8 +312,38 @@
     return true;
   }
 
-  async function pushAllToGist() {
+  async function pushAllToGist(options = {}) {
+    const silentGuest = options.silentGuest !== false;
+    const { proxyUrl, proxyPass } = getProxyConfig();
     const { gistId, token } = getGistConfig();
+
+    const filesPayload = {
+      [GIST_FILES.learned]: { content: JSON.stringify(loadLearnedDict(), null, 2) },
+      [GIST_FILES.typos]: { content: JSON.stringify(loadTypoMap(), null, 2) },
+      [GIST_FILES.suffixes]: { content: JSON.stringify(loadLearnedSuffixes(), null, 2) },
+      [GIST_FILES.phrases]: { content: JSON.stringify(loadSavedPhrases(), null, 2) }
+    };
+
+    if (proxyUrl && proxyPass) {
+      const res = await fetch(`${proxyUrl}/api/gist`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${proxyPass}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ files: filesPayload })
+      });
+      if (res.status === 403) {
+        if (silentGuest) return false;
+        throw new Error("Im Gast-Modus ist der Gist-Sync deaktiviert.");
+      }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || "Worker-Gist-Push HTTP " + res.status);
+      }
+      return true;
+    }
+
     if (!gistId || !token) return false;
 
     const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
@@ -270,14 +353,7 @@
         Accept: "application/vnd.github+json",
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({
-        files: {
-          [GIST_FILES.learned]: { content: JSON.stringify(loadLearnedDict(), null, 2) },
-          [GIST_FILES.typos]: { content: JSON.stringify(loadTypoMap(), null, 2) },
-          [GIST_FILES.suffixes]: { content: JSON.stringify(loadLearnedSuffixes(), null, 2) },
-          [GIST_FILES.phrases]: { content: JSON.stringify(loadSavedPhrases(), null, 2) }
-        }
-      })
+      body: JSON.stringify({ files: filesPayload })
     });
     if (!res.ok) throw new Error("Gist-Push HTTP " + res.status);
     return true;
@@ -309,6 +385,7 @@
     GIST_FILES,
     STORAGE_KEYS,
     DEFAULT_MODEL,
+    DEFAULT_PROXY_URL,
     loadJson,
     saveJson,
     loadCache,
@@ -326,6 +403,9 @@
     recordLearnedSuffixes,
     saveLearnedWords,
     getGistConfig,
+    getProxyConfig,
+    hasSyncConfig,
+    pingProxy,
     parseGistJson,
     mergePhraseLists,
     mergeGistData,
