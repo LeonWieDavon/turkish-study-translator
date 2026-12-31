@@ -340,6 +340,7 @@
 
     const CACHE_KEY = "wortblick_tr_cache_v1";
     const LEARNED_DICT_KEY = "wortblick_tr_learned_dict_v1";
+    const TYPO_MAP_KEY = "wortblick_tr_typo_map_v1";
     const API_KEY_STORE = "wortblick_tr_apikey";
     const MODEL_STORE = "wortblick_tr_model";
     const FORCE_AI_STORE = "wortblick_tr_force_ai";
@@ -395,6 +396,23 @@
       { s: "i", parts: [["-i", "Akkusativ (oder Poss. 3. Sg.)"]] },
       { s: "ı", parts: [["-ı", "Akkusativ (oder Poss. 3. Sg.)"]] }
     ];
+
+    function loadTypoMap() {
+      return loadJson(TYPO_MAP_KEY, {});
+    }
+    
+    function saveTypoMapping(wrongWord, suggestion) {
+      const wrongKey = (wrongWord || "").toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
+      if (!wrongKey || !suggestion) return;
+      const map = loadTypoMap();
+      map[wrongKey] = {
+        word: suggestion.word || suggestion.root || wrongKey,
+        root: suggestion.root || suggestion.word || wrongKey,
+        rootMeaning: suggestion.rootMeaning || suggestion.meaning || "",
+        meaning: suggestion.meaning || suggestion.rootMeaning || ""
+      };
+      localStorage.setItem(TYPO_MAP_KEY, JSON.stringify(map));
+    }
 
     function loadJson(key, fallback) {
       try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
@@ -631,6 +649,27 @@
       if (!w) return null;
     
       const fullDict = { ...CORE_DICT, ...learnedDict };
+      const typoMap = loadTypoMap();
+    
+      if (typoMap[w]) {
+        const sug = typoMap[w];
+        return {
+          word: rawWord,
+          root: sug.root,
+          rootMeaning: sug.rootMeaning || fullDict[sug.root] || "",
+          meaning: sug.meaning || sug.rootMeaning || "?",
+          suffixes: [],
+          confident: false,
+          possibleTypo: true,
+          knownTypo: true,
+          suggestions: [sug]
+        };
+      }
+
+      const w = rawWord.toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
+      if (!w) return null;
+    
+      const fullDict = { ...CORE_DICT, ...learnedDict };
       const asciiIndex = buildAsciiIndex(fullDict);
       const wNorm = normalizeTrAscii(w);
     
@@ -784,22 +823,35 @@
       }
     }
 
-    function acceptSuggestion(word, root, rootMeaning, meaning) {
+    function acceptSuggestion(originalWord, word, root, rootMeaning, meaning) {
       const learned = loadLearnedDict();
-      const rootKey = (root || word || "").toLocaleLowerCase("tr-TR").trim();
-      if (rootKey && rootMeaning) {
-        learned[rootKey] = rootMeaning;
-      } else if (word && meaning) {
-        learned[word.toLocaleLowerCase("tr-TR").trim()] = meaning;
+      const cleanRoot = (root || word || "").toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
+      const cleanWord = (word || cleanRoot).toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
+    
+      if (cleanRoot && (rootMeaning || meaning)) {
+        learned[cleanRoot] = rootMeaning || meaning;
+      } else if (cleanWord && meaning) {
+        learned[cleanWord] = meaning;
       }
       localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
+    
+      // Tippfehler merken, damit er beim nächsten Mal als Tippfehler markiert bleibt
+      saveTypoMapping(originalWord, { word: cleanWord, root: cleanRoot, rootMeaning, meaning });
+    
+      // Falls der Tippfehler versehentlich im LEARNED_DICT gelandet war, dort entfernen
+      const wrongKey = (originalWord || "").toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "").trim();
+      if (wrongKey && wrongKey !== cleanRoot && wrongKey !== cleanWord && learned[wrongKey]) {
+        delete learned[wrongKey];
+        localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
+      }
+    
       renderVocab();
       pushLearnedToGist().catch(() => {});
     
-      // Satz im Eingabefeld korrigieren oder einfach Status melden
       const status = document.getElementById("statusMsg");
-      status.textContent = `"${rootKey}" (${rootMeaning || meaning}) ins Wörterbuch übernommen & synchronisiert.`;
+      status.textContent = `"${originalWord}" als Tippfehler zu "${cleanWord}" verknüpft (${cleanRoot} im Wörterbuch).`;
     }
+
     
     function renderResult(data) {
       document.getElementById("resultArea").style.display = "block";
@@ -820,7 +872,7 @@
               const safeRoot = escapeHtml(s.root || s.word || "");
               const safeRootM = escapeHtml(s.rootMeaning || "");
               const safeM = escapeHtml(s.meaning || s.rootMeaning || "");
-              return `<button type="button" class="typo-btn" onclick="acceptSuggestion('${safeWord}','${safeRoot}','${safeRootM}','${safeM}')">Meintest du: ${safeWord}?</button>`;
+              return `<button type="button" class="typo-btn" onclick="acceptSuggestion('${escapeHtml(w.word || "")}','${safeWord}','${safeRoot}','${safeRootM}','${safeM}')">Meintest du: ${safeWord}?</button>`;
             }).join("")}
           </div>
         ` : "";
