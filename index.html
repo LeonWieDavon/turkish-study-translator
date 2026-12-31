@@ -303,7 +303,7 @@
       border-color: var(--accent);
     }
     .side-scroll {
-      max-height: calc(100vh - 240px);
+      max-height: min(420px, calc(100vh - 350px));
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -313,6 +313,26 @@
     }
     .side-scroll::-webkit-scrollbar {
       display: none;
+    }
+    .grammar-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .grammar-controls-row {
+      display: flex;
+      gap: 6px;
+    }
+    .grammar-controls-row select {
+      flex: 1;
+      padding: 7px 8px;
+      font-size: 0.82rem;
+    }
+    .grammar-time {
+      color: var(--muted);
+      font-size: 0.72rem;
+      margin-top: 3px;
     }
     .grammar-head {
       display: flex;
@@ -513,7 +533,7 @@
       }
       .side-left .side-dropdown[open] > .side-panel { left: 0; }
       .side-right .side-dropdown[open] > .side-panel { right: 0; }
-      .side-scroll { max-height: 55vh; }
+      .side-scroll { max-height: 45vh; }
     }
   </style>
 </head>
@@ -533,15 +553,24 @@
             <div id="suffixList" class="side-scroll"></div>
           </div>
           <div id="grammarTab" style="display:none;">
-            <select id="grammarCategory" style="margin-bottom:8px;">
-              <option value="all">Alle Kategorien</option>
-              <option value="konjugation">Konjugation &amp; Zeiten</option>
-              <option value="kasus">Fälle (Kasus)</option>
-              <option value="harmonie">Vokal- &amp; Konsonantenharmonie</option>
-              <option value="possessiv">Possessiv &amp; Plural</option>
-              <option value="gelernt">Gelernte Hinweise (KI)</option>
-            </select>
-            <input type="search" id="grammarSearch" placeholder="Regel suchen..." style="margin-bottom:8px;" />
+            <div class="grammar-controls">
+              <div class="grammar-controls-row">
+                <select id="grammarCategory" title="Kategorie filtern">
+                  <option value="all">Alle Kategorien</option>
+                  <option value="konjugation">Konjugation &amp; Zeiten</option>
+                  <option value="kasus">Fälle (Kasus)</option>
+                  <option value="harmonie">Harmonie</option>
+                  <option value="possessiv">Possessiv &amp; Plural</option>
+                  <option value="gelernt">Gelernt (KI)</option>
+                </select>
+                <select id="grammarSort" title="Sortierung">
+                  <option value="newest">Neueste zuerst</option>
+                  <option value="oldest">Älteste zuerst</option>
+                  <option value="alpha">A–Z</option>
+                </select>
+              </div>
+              <input type="search" id="grammarSearch" placeholder="Regel suchen..." />
+            </div>
             <div id="grammarList" class="side-scroll"></div>
           </div>
         </div>
@@ -652,8 +681,8 @@
     </aside>
   </div>
 
-  <script src="./parser.js?v=20261231-1"></script>
-  <script src="./sync.js?v=20261231-1"></script>
-  <script src="./app.js?v=20261231-1"></script>
+  <script src="./parser.js?v=20261231-2"></script>
+  <script src="./sync.js?v=20261231-2"></script>
+  <script src="./app.js?v=20261231-2"></script>
 </body>
 </html>

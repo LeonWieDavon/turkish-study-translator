@@ -13,8 +13,24 @@
   const Sync = window.WortBlickSync;
   const { STORAGE_KEYS, DEFAULT_MODEL, CORE_DICT_URL } = Sync;
 
+  const DRAFTS_KEY = "wortblick_tr_drafts_v1";
+
   let CORE_DICT = {};
   let currentMode = "tr-de";
+  let modeDrafts = { "tr-de": "", "de-tr": "" };
+
+  function loadDrafts() {
+    const saved = Sync.loadJson(DRAFTS_KEY, {});
+    modeDrafts = {
+      "tr-de": typeof saved["tr-de"] === "string" ? saved["tr-de"] : "",
+      "de-tr": typeof saved["de-tr"] === "string" ? saved["de-tr"] : ""
+    };
+  }
+
+  function saveDraft(mode, value) {
+    modeDrafts[mode] = value;
+    Sync.saveJson(DRAFTS_KEY, modeDrafts);
+  }
 
   const SAMPLE_SETS = {
     "tr-de": [
@@ -380,11 +396,24 @@
       .join("");
   }
 
+  function formatShortTime(isoStr) {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleString("de-DE", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
   function renderGrammar() {
     const listEl = document.getElementById("grammarList");
     if (!listEl) return;
 
     const category = document.getElementById("grammarCategory")?.value || "all";
+    const sortBy = document.getElementById("grammarSort")?.value || "newest";
     const query = (document.getElementById("grammarSearch")?.value || "")
       .trim()
       .toLocaleLowerCase("de-DE");
@@ -394,7 +423,8 @@
     const seenReasons = new Set();
     const learnedNotes = [];
 
-    Object.entries(cache).forEach(([sentence, data]) => {
+    Object.entries(cache).forEach(([sentence, data], idx) => {
+      const ts = data?.savedAt ? Date.parse(data.savedAt) : (idx + 1);
       (data?.words || []).forEach(w => {
         if (w.errorReason && !seenReasons.has(w.errorReason)) {
           seenReasons.add(w.errorReason);
@@ -402,6 +432,8 @@
           learnedNotes.push({
             category: "gelernt",
             fromSession: true,
+            savedAt: data?.savedAt || "",
+            sortTime: Number.isNaN(ts) ? (idx + 1) : ts,
             title: corr ? `${w.word} → ${corr}` : (w.word || "Hinweis"),
             desc: w.errorReason,
             example: `Satz: ${sentence}`
@@ -410,7 +442,15 @@
       });
     });
 
-    const allItems = [...learnedNotes, ...CORE_GRAMMAR_RULES];
+    const coreItems = CORE_GRAMMAR_RULES.map((r, idx) => ({
+      ...r,
+      fromSession: false,
+      savedAt: "",
+      sortTime: 0,
+      baseOrder: idx
+    }));
+
+    const allItems = [...learnedNotes, ...coreItems];
     const filtered = allItems.filter(item => {
       if (category !== "all" && item.category !== category) return false;
       if (!query) return true;
@@ -419,6 +459,21 @@
         item.desc.toLocaleLowerCase("de-DE").includes(query) ||
         item.example.toLocaleLowerCase("tr-TR").includes(query)
       );
+    });
+
+    filtered.sort((a, b) => {
+      if (sortBy === "alpha") {
+        return a.title.localeCompare(b.title, "de");
+      }
+      if (sortBy === "oldest") {
+        if (a.fromSession !== b.fromSession) return a.fromSession ? -1 : 1;
+        if (a.fromSession && b.fromSession) return a.sortTime - b.sortTime;
+        return (a.baseOrder || 0) - (b.baseOrder || 0);
+      }
+      // Standard: "newest" -> neu gelernte Regeln nach Zeitstempel ganz oben
+      if (a.fromSession !== b.fromSession) return a.fromSession ? -1 : 1;
+      if (a.fromSession && b.fromSession) return b.sortTime - a.sortTime;
+      return (a.baseOrder || 0) - (b.baseOrder || 0);
     });
 
     if (!filtered.length) {
@@ -436,6 +491,7 @@
         </div>
         <div class="grammar-desc">${escapeHtml(item.desc)}</div>
         <div class="grammar-example">${escapeHtml(item.example)}</div>
+        ${item.savedAt ? `<div class="grammar-time">Gelernt: ${escapeHtml(formatShortTime(item.savedAt))}</div>` : ""}
       </div>
     `
       )
@@ -489,6 +545,7 @@
       content.addEventListener("click", () => {
         setMode("de-tr");
         document.getElementById("inputText").value = item.de;
+        saveDraft("de-tr", item.de);
         renderResult({
           translation: item.tr,
           note: item.note || "",
@@ -518,7 +575,12 @@
     });
   }
 
-  function setMode(mode) {
+  function setMode(mode, options = {}) {
+    const inputEl = document.getElementById("inputText");
+    if (!options.skipSaveCurrent && inputEl) {
+      saveDraft(currentMode, inputEl.value);
+    }
+
     currentMode = mode === "de-tr" ? "de-tr" : "tr-de";
     const isDeTr = currentMode === "de-tr";
 
@@ -534,9 +596,12 @@
       ? "Deutscher Satz (Enter = natürlich ins Türkische übersetzen, Shift+Enter = neue Zeile)"
       : "Türkischer Satz (Enter = suchen, Shift+Enter = neue Zeile)";
 
-    document.getElementById("inputText").placeholder = isDeTr
-      ? "z. B. Ich vermisse dich sehr."
-      : "z. B. Teyzem yarın eve geliyor.";
+    if (inputEl) {
+      inputEl.placeholder = isDeTr
+        ? "z. B. Ich vermisse dich sehr."
+        : "z. B. Teyzem yarın eve geliyor.";
+      inputEl.value = modeDrafts[currentMode] || "";
+    }
 
     document.getElementById("analyzeBtn").textContent = isDeTr
       ? "Auf Türkisch formulieren & speichern"
@@ -551,6 +616,7 @@
       btn.textContent = s.label;
       btn.addEventListener("click", () => {
         document.getElementById("inputText").value = s.text;
+        saveDraft(currentMode, s.text);
         analyze();
       });
       sampleWrap.appendChild(btn);
@@ -710,6 +776,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
       } else if (apiKey) {
         status.textContent = `Lücke (${offline.unknownWords.join(", ")}) → frage ${model}...`;
         result = await analyzeWithGemini(sentence, apiKey, model);
+        result.savedAt = new Date().toISOString();
         cache[sentence] = result;
         Sync.saveCache(cache);
         Sync.saveLearnedWords(result.words);
@@ -756,6 +823,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
       if (inputEl && originalWord && suggestion.word) {
         const escaped = originalWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         inputEl.value = inputEl.value.replace(new RegExp(`(^|\\s)${escaped}(?=\\s|[.,!?;:]|$)`), `$1${suggestion.word}`);
+        saveDraft(currentMode, inputEl.value);
       }
       status.textContent = `"${originalWord}" im Satz zu "${suggestion.word || cleanWord}" korrigiert.`;
       return;
@@ -891,8 +959,13 @@ Antworte NUR als gültiges JSON ohne Markdown:
     document.getElementById("vocabFilter").addEventListener("change", renderVocab);
     document.getElementById("suffixSearch").addEventListener("input", renderSuffixes);
     document.getElementById("grammarCategory").addEventListener("change", renderGrammar);
+    document.getElementById("grammarSort").addEventListener("change", renderGrammar);
     document.getElementById("grammarSearch").addEventListener("input", renderGrammar);
     document.getElementById("phraseSearch").addEventListener("input", renderPhrases);
+
+    document.getElementById("inputText").addEventListener("input", e => {
+      saveDraft(currentMode, e.target.value);
+    });
 
     document.getElementById("modeTrDeBtn").addEventListener("click", () => setMode("tr-de"));
     document.getElementById("modeDeTrBtn").addEventListener("click", () => setMode("de-tr"));
@@ -946,7 +1019,8 @@ Antworte NUR als gültiges JSON ohne Markdown:
       if (g) document.getElementById("gistId").value = g;
       if (t) document.getElementById("ghToken").value = t;
 
-      setMode("tr-de");
+      loadDrafts();
+      setMode("tr-de", { skipSaveCurrent: true });
       updateKeyStatus();
       renderVocab();
       renderSuffixes();
