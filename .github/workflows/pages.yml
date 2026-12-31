@@ -1,0 +1,55 @@
+name: Deploy WortBlick TR to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: Statische Seite vorbereiten & Version/Cache-Busting setzen
+        shell: bash
+        run: |
+          mkdir -p _site
+          cp index.html app.js parser.js sync.js dict-tr-core.json _site/
+
+          BUILD_TIME="$(TZ=Europe/Berlin date +'%d.%m.%Y · %H:%M')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION_STR="${BUILD_TIME} · ${SHORT_SHA}"
+
+          # APP_VERSION in app.js automatisch aktualisieren
+          sed -i "s|const APP_VERSION = \".*\";|const APP_VERSION = \"${VERSION_STR}\";|g" _site/app.js
+
+          # Cache-Busting (?v=...) in index.html automatisch auf Commit-Hash setzen
+          sed -i "s|?v=[^\"]*\"|?v=${SHORT_SHA}\"|g" _site/index.html
+
+          echo "Deploy-Version: ${VERSION_STR}"
+
+      - name: GitHub Pages konfigurieren
+        uses: actions/configure-pages@v5
+
+      - name: Pages-Artefakt hochladen
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: Auf GitHub Pages veröffentlichen
+        id: deployment
+        uses: actions/deploy-pages@v4

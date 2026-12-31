@@ -13,6 +13,7 @@
   const Sync = window.WortBlickSync;
   const { STORAGE_KEYS, DEFAULT_MODEL, CORE_DICT_URL } = Sync;
 
+  const APP_VERSION = "31.12.2026 · 18:15";
   const DRAFTS_KEY = "wortblick_tr_drafts_v1";
   const THEME_KEY = "wortblick_tr_theme";
   const FONT_SIZE_KEY = "wortblick_tr_font_size";
@@ -1160,6 +1161,9 @@ Antworte NUR als gültiges JSON ohne Markdown:
       if (k) document.getElementById("apiKey").value = k;
       if (g) document.getElementById("gistId").value = g;
       if (t) document.getElementById("ghToken").value = t;
+
+      const versionEl = document.getElementById("appVersion");
+      if (versionEl) versionEl.textContent = `Version: ${APP_VERSION}`;
 
       applyTheme(localStorage.getItem(THEME_KEY) || "dark");
       applyFontSize(localStorage.getItem(FONT_SIZE_KEY) || 16);

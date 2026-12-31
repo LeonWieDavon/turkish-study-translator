@@ -516,6 +516,14 @@
       font-size: 0.82rem;
       color: var(--muted);
     }
+    .version-info {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-align: right;
+    }
     .translation-row {
       display: flex;
       justify-content: space-between;
@@ -787,13 +795,14 @@
               <input type="password" id="ghToken" placeholder="github_pat_..." />
             </details>
           </div>
+          <div class="version-info" id="appVersion"></div>
         </div>
       </details>
     </aside>
   </div>
 
-  <script src="./parser.js?v=20261231-7"></script>
-  <script src="./sync.js?v=20261231-7"></script>
-  <script src="./app.js?v=20261231-7"></script>
+  <script src="./parser.js?v=20261231-8"></script>
+  <script src="./sync.js?v=20261231-8"></script>
+  <script src="./app.js?v=20261231-8"></script>
 </body>
 </html>
