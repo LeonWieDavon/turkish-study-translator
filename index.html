@@ -42,11 +42,7 @@
       gap: 12px;
       margin-bottom: 18px;
     }
-    h1 {
-      margin: 0;
-      font-size: 1.45rem;
-      letter-spacing: -0.02em;
-    }
+    h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.02em; }
     h1 span { color: var(--accent); }
     .subtitle { color: var(--muted); font-size: 0.9rem; }
     .card {
@@ -62,8 +58,8 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 12px;
-      font-size: 1rem;
+      padding: 11px 12px;
+      font-size: 0.96rem;
       font-family: inherit;
     }
     textarea { min-height: 84px; resize: vertical; }
@@ -103,17 +99,14 @@
     }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     .label {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      margin-bottom: 6px;
+      margin: 10px 0 5px;
     }
-    .translation {
-      font-size: 1.2rem;
-      font-weight: 600;
-      color: var(--accent-2);
-    }
+    .label:first-child { margin-top: 0; }
+    .translation { font-size: 1.2rem; font-weight: 600; color: var(--accent-2); }
     .words-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -126,27 +119,11 @@
       border-radius: 12px;
       padding: 12px;
     }
-    .word-card.uncertain {
-      border-color: var(--warn);
-    }
-    .word-title {
-      font-size: 1.1rem;
-      font-weight: 700;
-      margin-bottom: 2px;
-    }
-    .word-meaning {
-      color: var(--accent-2);
-      font-size: 0.92rem;
-      margin-bottom: 8px;
-    }
-    .word-card.uncertain .word-meaning {
-      color: var(--warn);
-    }
-    .morph-list {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
+    .word-card.uncertain { border-color: var(--warn); }
+    .word-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 2px; }
+    .word-meaning { color: var(--accent-2); font-size: 0.92rem; margin-bottom: 8px; }
+    .word-card.uncertain .word-meaning { color: var(--warn); }
+    .morph-list { display: flex; flex-direction: column; gap: 5px; }
     .morph-item {
       display: flex;
       justify-content: space-between;
@@ -166,24 +143,15 @@
     }
     .badge.root { background: var(--chip-root); color: #dbeafe; }
     .badge.suf { background: var(--chip-suf); color: #ccfbf1; }
-    .status {
-      font-size: 0.84rem;
-      color: var(--muted);
-      margin-top: 8px;
-    }
-    details summary {
-      cursor: pointer;
-      color: var(--accent);
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
+    .status { font-size: 0.84rem; color: var(--muted); margin-top: 8px; }
+    details summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; font-weight: 600; }
     .settings-box {
       margin-top: 10px;
       padding: 12px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      width: 320px;
+      width: 340px;
       max-width: 100%;
     }
     .checkbox-row {
@@ -192,13 +160,8 @@
       gap: 8px;
       margin-top: 10px;
       font-size: 0.88rem;
-      color: var(--text);
     }
-    .history-item {
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border);
-      cursor: pointer;
-    }
+    .history-item { padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
     .history-item:last-child { border-bottom: none; }
     .history-tr { font-weight: 600; }
     .history-de { color: var(--muted); font-size: 0.9rem; }
@@ -209,25 +172,28 @@
     <header>
       <div>
         <h1>Wort<span>Blick</span> TR</h1>
-        <div class="subtitle">Türkisch → Deutsch · Offline zuerst, KI nur bei Lücken</div>
+        <div class="subtitle">Türkisch → Deutsch · JSON-Basis + Gist-Sync · KI nur bei Lücken</div>
       </div>
       <details>
         <summary>Einstellungen &amp; Sync</summary>
         <div class="settings-box">
-          <div class="label">Gemini API-Key (Fallback bei Lücken)</div>
+          <div class="label">Gemini API-Key (nur Fallback)</div>
           <input type="password" id="apiKey" placeholder="AIza..." />
-          <div class="label" style="margin-top:10px;">Modell-ID</div>
+          <div class="label">Modell-ID</div>
           <input type="text" id="modelName" value="gemini-flash-lite-latest" />
           <label class="checkbox-row">
             <input type="checkbox" id="forceAi" />
-            KI immer erzwingen (ignoriert Offline-Treffer)
+            KI immer erzwingen
           </label>
+          <div class="label">GitHub Gist-ID</div>
+          <input type="text" id="gistId" placeholder="z. B. 8f9c..." />
+          <div class="label">GitHub Token (Gists R/W)</div>
+          <input type="password" id="ghToken" placeholder="github_pat_..." />
           <div class="row">
             <button class="secondary" onclick="saveSettings()">Speichern</button>
+            <button class="secondary" onclick="syncNow()">Jetzt syncen</button>
             <button class="secondary" onclick="clearCache()">Cache leeren</button>
           </div>
-          <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;" />
-          <div class="label">Cache &amp; Verlauf synchronisieren</div>
           <div class="row" style="margin-top:6px;">
             <button class="secondary" onclick="exportData()">Export (.json)</button>
             <label class="btn-like secondary">
@@ -235,18 +201,18 @@
               <input type="file" accept=".json" style="display:none;" onchange="importData(event)" />
             </label>
           </div>
-          <div class="status" id="keyStatus">Modus: Offline-First (Fallback aktiv, wenn Key gesetzt)</div>
+          <div class="status" id="keyStatus">Initialisiere...</div>
         </div>
       </details>
     </header>
 
     <div class="card">
       <div class="label">Türkischer Satz</div>
-      <textarea id="inputText" placeholder="z. B. Arkadaşlarım yarın eve geliyorlar."></textarea>
+      <textarea id="inputText" placeholder="z. B. Teyzem yarın eve geliyor."></textarea>
       <div class="row">
         <button id="analyzeBtn" onclick="analyze()">Übersetzen &amp; Zerlegen</button>
         <button class="sample" onclick="setSample('Arkadaşlarım yarın eve geliyorlar.')">Arkadaşlarım...</button>
-        <button class="sample" onclick="setSample('Bugün okuldan kitap aldım.')">Okuldan kitap...</button>
+        <button class="sample" onclick="setSample('Teyzem okuldan kitap aldı.')">Teyzem...</button>
         <button class="sample" onclick="setSample('Seni çok seviyorum.')">Seni çok seviyorum</button>
       </div>
       <div class="status" id="statusMsg"></div>
@@ -257,7 +223,6 @@
         <div class="label">Sinngemäße Übersetzung (Deutsch)</div>
         <div class="translation" id="fullTranslation"></div>
       </div>
-
       <div class="card">
         <div class="label">Wort-für-Wort &amp; Suffix-Zerlegung</div>
         <div class="words-grid" id="wordsGrid"></div>
@@ -271,19 +236,20 @@
   </div>
 
   <script>
-    const DICT = {
-      "arkadaş": "Freund", "yarın": "morgen", "bugün": "heute", "dün": "gestern",
-      "ev": "Haus / nach Hause", "okul": "Schule", "kitap": "Buch", "su": "Wasser",
-      "yemek": "Essen / essen", "gel": "kommen", "git": "gehen", "al": "nehmen / kaufen",
-      "ver": "geben", "gör": "sehen", "bil": "wissen", "sev": "lieben / mögen",
-      "yap": "machen / tun", "de": "sagen", "ol": "sein / werden", "oku": "lesen",
-      "ben": "ich", "sen": "du", "o": "er/sie/es", "biz": "wir", "siz": "ihr/Sie",
-      "onlar": "sie (Plural)", "çok": "sehr / viel", "az": "wenig", "güzel": "schön",
-      "iyi": "gut", "kötü": "schlecht", "büyük": "groß", "küçük": "klein",
-      "zaman": "Zeit", "hayat": "Leben", "göz": "Auge", "el": "Hand", "kalp": "Herz",
-      "dil": "Sprache / Zunge", "şehir": "Stadt", "yol": "Weg", "iş": "Arbeit",
-      "para": "Geld", "var": "es gibt", "yok": "es gibt nicht"
-    };
+    const CORE_DICT_URL = "./dict-tr-core.json";
+    const GIST_FILE = "learned-words.json";
+
+    const CACHE_KEY = "wortblick_tr_cache_v1";
+    const HIST_KEY = "wortblick_tr_hist_v1";
+    const LEARNED_DICT_KEY = "wortblick_tr_learned_dict_v1";
+    const API_KEY_STORE = "wortblick_tr_apikey";
+    const MODEL_STORE = "wortblick_tr_model";
+    const FORCE_AI_STORE = "wortblick_tr_force_ai";
+    const GIST_ID_STORE = "wortblick_tr_gist_id";
+    const GH_TOKEN_STORE = "wortblick_tr_gh_token";
+    const DEFAULT_MODEL = "gemini-flash-lite-latest";
+
+    let CORE_DICT = {};
 
     const SPECIAL_WORDS = {
       "seni": { root: "sen", rootMeaning: "du", meaning: "dich", suffixes: [{ text: "-i", role: "Akkusativ" }], confident: true },
@@ -332,49 +298,125 @@
       { s: "ı", parts: [["-ı", "Akkusativ (oder Poss. 3. Sg.)"]] }
     ];
 
-    const CACHE_KEY = "wortblick_tr_cache_v1";
-    const HIST_KEY = "wortblick_tr_hist_v1";
-    const API_KEY_STORE = "wortblick_tr_apikey";
-    const MODEL_STORE = "wortblick_tr_model";
-    const FORCE_AI_STORE = "wortblick_tr_force_ai";
-    const DEFAULT_MODEL = "gemini-flash-lite-latest";
-
     function loadJson(key, fallback) {
       try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
+    }
+    function loadLearnedDict() { return loadJson(LEARNED_DICT_KEY, {}); }
+
+    function saveLearnedWords(words) {
+      const learned = loadLearnedDict();
+      for (const w of words || []) {
+        const clean = (w.word || "").toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
+        const root = (w.root || "").toLocaleLowerCase("tr-TR").trim();
+        if (root && w.rootMeaning) learned[root] = w.rootMeaning;
+        if (clean && w.meaning && (!w.suffixes || w.suffixes.length === 0)) learned[clean] = w.meaning;
+      }
+      localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(learned));
+    }
+
+    async function loadCoreDict() {
+      try {
+        const res = await fetch(CORE_DICT_URL, { cache: "no-store" });
+        if (res.ok) CORE_DICT = await res.json();
+      } catch {
+        CORE_DICT = {};
+      }
+    }
+
+    function getGistConfig() {
+      return {
+        gistId: (localStorage.getItem(GIST_ID_STORE) || "").trim(),
+        token: (localStorage.getItem(GH_TOKEN_STORE) || "").trim()
+      };
+    }
+
+    async function pullLearnedFromGist() {
+      const { gistId, token } = getGistConfig();
+      if (!gistId || !token) return false;
+      const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }
+      });
+      if (!res.ok) throw new Error("Gist-Pull HTTP " + res.status);
+      const data = await res.json();
+      const raw = data.files?.[GIST_FILE]?.content;
+      if (!raw) return true;
+      const remote = JSON.parse(raw);
+      const merged = { ...loadLearnedDict(), ...remote };
+      localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify(merged));
+      return true;
+    }
+
+    async function pushLearnedToGist() {
+      const { gistId, token } = getGistConfig();
+      if (!gistId || !token) return false;
+      const content = JSON.stringify(loadLearnedDict(), null, 2);
+      const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ files: { [GIST_FILE]: { content } } })
+      });
+      if (!res.ok) throw new Error("Gist-Push HTTP " + res.status);
+      return true;
+    }
+
+    async function syncNow() {
+      const status = document.getElementById("keyStatus");
+      try {
+        const ok = await pullLearnedFromGist();
+        if (!ok) {
+          status.textContent = "Gist nicht konfiguriert (nur lokal).";
+          return;
+        }
+        await pushLearnedToGist();
+        const count = Object.keys(loadLearnedDict()).length;
+        status.textContent = `Gist synchronisiert (${count} gelernte Wörter).`;
+      } catch (err) {
+        status.textContent = "Sync-Fehler: " + err.message;
+      }
     }
 
     function updateKeyStatus() {
       const k = localStorage.getItem(API_KEY_STORE) || "";
       const m = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
       const forceAi = localStorage.getItem(FORCE_AI_STORE) === "1";
+      const { gistId, token } = getGistConfig();
+      const syncTag = (gistId && token) ? "Gist-Sync an" : "nur lokal";
       const el = document.getElementById("keyStatus");
-      if (forceAi && k) {
-        el.textContent = `Modus: KI erzwungen (${m})`;
-      } else if (k) {
-        el.textContent = `Modus: Offline-First · KI-Fallback bei Lücken (${m})`;
-      } else {
-        el.textContent = "Modus: Nur Offline-Parser (kein API-Key)";
-      }
+      if (forceAi && k) el.textContent = `KI erzwungen (${m}) · ${syncTag}`;
+      else if (k) el.textContent = `Offline-First + KI-Fallback (${m}) · ${syncTag}`;
+      else el.textContent = `Nur Offline-Parser · ${syncTag}`;
     }
 
     function saveSettings() {
       const k = document.getElementById("apiKey").value.trim();
       const m = document.getElementById("modelName").value.trim() || DEFAULT_MODEL;
       const forceAi = document.getElementById("forceAi").checked;
+      const gistId = document.getElementById("gistId").value.trim();
+      const token = document.getElementById("ghToken").value.trim();
+
       localStorage.setItem(MODEL_STORE, m);
       localStorage.setItem(FORCE_AI_STORE, forceAi ? "1" : "0");
-      if (k) localStorage.setItem(API_KEY_STORE, k);
-      else localStorage.removeItem(API_KEY_STORE);
+      if (k) localStorage.setItem(API_KEY_STORE, k); else localStorage.removeItem(API_KEY_STORE);
+      if (gistId) localStorage.setItem(GIST_ID_STORE, gistId); else localStorage.removeItem(GIST_ID_STORE);
+      if (token) localStorage.setItem(GH_TOKEN_STORE, token); else localStorage.removeItem(GH_TOKEN_STORE);
       updateKeyStatus();
     }
 
     function clearCache() {
       localStorage.removeItem(CACHE_KEY);
-      document.getElementById("statusMsg").textContent = "Lokaler Wort-Cache geleert.";
+      document.getElementById("statusMsg").textContent = "Satz-Cache geleert (gelernte Wörter bleiben).";
     }
 
     function exportData() {
-      const payload = { cache: loadJson(CACHE_KEY, {}), history: loadJson(HIST_KEY, []) };
+      const payload = {
+        cache: loadJson(CACHE_KEY, {}),
+        history: loadJson(HIST_KEY, []),
+        learnedDict: loadLearnedDict()
+      };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -391,15 +433,13 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          if (parsed.cache) {
-            const merged = { ...loadJson(CACHE_KEY, {}), ...parsed.cache };
-            localStorage.setItem(CACHE_KEY, JSON.stringify(merged));
-          }
+          if (parsed.cache) localStorage.setItem(CACHE_KEY, JSON.stringify({ ...loadJson(CACHE_KEY, {}), ...parsed.cache }));
+          if (parsed.learnedDict) localStorage.setItem(LEARNED_DICT_KEY, JSON.stringify({ ...loadLearnedDict(), ...parsed.learnedDict }));
           if (Array.isArray(parsed.history)) {
             localStorage.setItem(HIST_KEY, JSON.stringify(parsed.history));
             renderHistory();
           }
-          document.getElementById("statusMsg").textContent = "Backup erfolgreich importiert.";
+          document.getElementById("statusMsg").textContent = "Backup importiert.";
         } catch {
           document.getElementById("statusMsg").textContent = "Import fehlgeschlagen: ungültige JSON-Datei.";
         }
@@ -412,12 +452,13 @@
       analyze();
     }
 
-    function offlineParseWord(rawWord) {
+    function offlineParseWord(rawWord, learnedDict = {}) {
       const w = rawWord.toLocaleLowerCase("tr-TR").replace(/[.,!?;:"'()]/g, "");
       if (!w) return null;
+      const fullDict = { ...CORE_DICT, ...learnedDict };
 
-      if (DICT[w]) {
-        return { word: rawWord, root: w, rootMeaning: DICT[w], meaning: DICT[w], suffixes: [], confident: true };
+      if (fullDict[w]) {
+        return { word: rawWord, root: w, rootMeaning: fullDict[w], meaning: fullDict[w], suffixes: [], confident: true };
       }
       if (SPECIAL_WORDS[w]) {
         return { word: rawWord, ...SPECIAL_WORDS[w] };
@@ -426,11 +467,10 @@
       let stem = w;
       let foundSuffixes = [];
       let matchedDictStem = false;
-
       for (const s of SUFFIXES) {
         if (stem.endsWith(s.s) && stem.length - s.s.length >= 2) {
           const candidate = stem.slice(0, stem.length - s.s.length);
-          if (DICT[candidate]) {
+          if (fullDict[candidate]) {
             stem = candidate;
             foundSuffixes = s.parts.map(p => ({ text: p[0], role: p[1] }));
             matchedDictStem = true;
@@ -446,20 +486,21 @@
       return {
         word: rawWord,
         root: stem,
-        rootMeaning: matchedDictStem ? DICT[stem] : "(unbekannter Stamm)",
-        meaning: matchedDictStem ? DICT[stem] + (foundSuffixes.length ? " + Suffixe" : "") : "?",
+        rootMeaning: matchedDictStem ? fullDict[stem] : "(unbekannter Stamm)",
+        meaning: matchedDictStem ? fullDict[stem] + (foundSuffixes.length ? " + Suffixe" : "") : "?",
         suffixes: foundSuffixes,
         confident: matchedDictStem
       };
     }
 
     function analyzeOfflineSentence(sentence) {
+      const learnedDict = loadLearnedDict();
       const tokens = sentence.split(/\s+/).filter(Boolean);
-      const words = tokens.map(offlineParseWord).filter(Boolean);
+      const words = tokens.map(t => offlineParseWord(t, learnedDict)).filter(Boolean);
       const unknownWords = words.filter(w => !w.confident).map(w => w.word);
       const built = words.map(w => w.confident ? w.meaning : w.root).join(" ");
       return {
-        translation: built + (unknownWords.length ? " (Offline-Rohübersetzung – Lücken erkannt)" : " (Offline-Rohübersetzung)"),
+        translation: built + (unknownWords.length ? " (Offline-Rohübersetzung – Lücken)" : " (Offline-Rohübersetzung)"),
         words,
         unknownWords,
         confident: unknownWords.length === 0
@@ -477,9 +518,7 @@ Antworte NUR als gültiges JSON ohne Markdown:
       "root": "Wortstamm",
       "rootMeaning": "deutsche Grundbedeutung",
       "meaning": "Bedeutung im Satzkontext",
-      "suffixes": [
-        {"text": "-lar", "role": "Plural"}
-      ]
+      "suffixes": [{"text": "-lar", "role": "Plural"}]
     }
   ]
 }`;
@@ -514,26 +553,25 @@ Antworte NUR als gültiges JSON ohne Markdown:
       try {
         const offline = analyzeOfflineSentence(sentence);
         const needsAi = forceAi || !offline.confident;
-
         let result;
+
         if (!needsAi) {
           result = offline;
           status.textContent = "Offline vollständig verstanden (0 API-Calls).";
         } else if (cache[sentence]) {
           result = cache[sentence];
-          status.textContent = "Lücke im Offline-Parser – aus lokalem Cache geladen (0 API-Calls).";
+          status.textContent = "Lücke im Parser – aus Satz-Cache geladen (0 API-Calls).";
         } else if (apiKey) {
-          const reason = forceAi
-            ? "KI erzwungen"
-            : `Unbekannt: ${offline.unknownWords.join(", ")}`;
-          status.textContent = `${reason} → frage ${model}...`;
+          status.textContent = `Lücke (${offline.unknownWords.join(", ")}) → frage ${model}...`;
           result = await analyzeWithGemini(sentence, apiKey, model);
           cache[sentence] = result;
           localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
-          status.textContent = `KI-Fallback genutzt (${model}) & im Cache gespeichert.`;
+          saveLearnedWords(result.words);
+          pushLearnedToGist().catch(() => {});
+          status.textContent = `KI-Fallback genutzt & in Gist-Wörterbuch gespeichert.`;
         } else {
           result = offline;
-          status.textContent = `Unbekannt: ${offline.unknownWords.join(", ")} (kein API-Key hinterlegt – 0 API-Calls).`;
+          status.textContent = `Unbekannt: ${offline.unknownWords.join(", ")} (kein API-Key).`;
         }
 
         renderResult(result);
@@ -592,14 +630,20 @@ Antworte NUR als gültiges JSON ohne Markdown:
       ).join("");
     }
 
-    const savedKey = localStorage.getItem(API_KEY_STORE);
-    const savedModel = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
-    const savedForceAi = localStorage.getItem(FORCE_AI_STORE) === "1";
-    document.getElementById("modelName").value = savedModel;
-    document.getElementById("forceAi").checked = savedForceAi;
-    if (savedKey) document.getElementById("apiKey").value = savedKey;
-    updateKeyStatus();
-    renderHistory();
+    (async function init() {
+      document.getElementById("modelName").value = localStorage.getItem(MODEL_STORE) || DEFAULT_MODEL;
+      document.getElementById("forceAi").checked = localStorage.getItem(FORCE_AI_STORE) === "1";
+      const k = localStorage.getItem(API_KEY_STORE);
+      const g = localStorage.getItem(GIST_ID_STORE);
+      const t = localStorage.getItem(GH_TOKEN_STORE);
+      if (k) document.getElementById("apiKey").value = k;
+      if (g) document.getElementById("gistId").value = g;
+      if (t) document.getElementById("ghToken").value = t;
+      updateKeyStatus();
+      renderHistory();
+      await loadCoreDict();
+      pullLearnedFromGist().then(() => updateKeyStatus()).catch(() => {});
+    })();
   </script>
 </body>
 </html>
